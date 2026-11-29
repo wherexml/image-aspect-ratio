@@ -1,5 +1,16 @@
 # Cloudflare deployment
 
+## OG budgeted export, Fill focal pan & padding hygiene release — 2026-11-29
+
+- **Released version**: `9cab3281-3e13-460a-9875-d5f7d4eaa05e` (100% traffic at `2026-11-29T08:17Z` / `16:17 SGT`).
+- **Source commits**: `8eecf91` (building on merge commit `619b479` from `feat/og-budgeted-export` `1958749` and direct hygiene commit `166b766`).
+- **Prior active & safe rollback version**: `2a592e2a-d075-431a-ac70-87cea1f05256`.
+- **Scope**:
+  - Iteration 5 Spec 1 (`166b766`): Extracted `src/lib/padding-scene.ts` with proportional opposing-margin clamping for locked-ratio canvases, valid 3/4/6/8-digit hex color parsing (preserving last valid color on invalid text input), finite/non-negative geometry sanitization, Copy repaint isolation & timer cleanup in `ImagePaddingEditorV3`, aligned `/safe-zone-checker` slider copy to `"10% to 80%"`, and added two contextual links (`/16-9-aspect-ratio-calculator`, `/change-image-aspect-ratio`) inside `/exact-fractions-vs-rounded-pixels` without bumping its `2026-10-27` review date.
+  - Iteration 5 Spec 2 (`1958749` → `619b479`): Added `src/lib/og-export.ts` and `src/test/og-export.test.ts` (25 tests); upgraded `/og-image-safe-zone` (`OgSafeZonePreviewerV3`) with Q90→Q30 budgeted JPG encoding (`<= 286,720 bytes` → `og-image-1200x630-whatsapp-safe.jpg`, over-budget floor → amber warning + plain `og-image-1200x630.jpg`), serialized debounced real export-size readout (`Source file:` + `Exported JPG:` matching downloaded byte length exactly, cancelling stale exports on mid-encode framing/pan changes), Fill-mode focal-point drag/arrow-key panning (`placement.ts`, rAF-throttled, focus-guarded, edge-clamped with zero bars, Reset focal point button), unified `drawOgCleanCanvas` path across preview/cards/exports, honest copy on lines 31/49/85 of `src/routes/og-image-safe-zone.tsx`, and bounded `og_safe_zone` `preset_select` keys (`focal_pan`, `focal_reset`).
+  - Release metadata (`8eecf91`): Bumped `ANALYTICS_UI_VER` to `"20261129d"` and updated `docs/tool-analytics.md` and `src/routes/README.md`. Zero edits to `src/styles.css`, frozen `/` and `/calculator`, `sitemap.xml`, or `llms.txt`.
+- **Live verification**: `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed across all 28 canonical routes, `sitemap.xml`, `robots.txt`, `308` redirects, and `404`; `/_geo/script.js` (`200`, 5,949 bytes), frozen `/` and `/calculator` inline CSS (`347,776 bytes`), live SSR for `/og-image-safe-zone`, `/safe-zone-checker`, and `/exact-fractions-vs-rounded-pixels`, and live client bundle `ui_ver=20261129d` (`/assets/segmented-control-ZsbWgPM5.js`) all passed.
+
 ## Video exact Fit/Fill math, divisibility badges & cinema presets release — 2026-11-29
 
 - **Released version**: `2a592e2a-d075-431a-ac70-87cea1f05256` (100% traffic at `2026-11-29T05:57Z` / `13:57 SGT`).
