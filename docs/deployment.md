@@ -1,5 +1,15 @@
 # Cloudflare deployment
 
+## Video exact Fit/Fill math, divisibility badges & cinema presets release — 2026-11-29
+
+- **Released version**: `2a592e2a-d075-431a-ac70-87cea1f05256` (100% traffic at `2026-11-29T05:57Z` / `13:57 SGT`).
+- **Source commits**: `a2d41db` (building on merge commit `439fc26` from `feat/video-exact-fit-math` `5d206d6`).
+- **Prior active & safe rollback version**: `e5219817-c9ca-4cae-86b4-8fb3a5578c65`.
+- **Scope**:
+  - Iteration 4 (`5d206d6` → `439fc26`): Added `src/lib/video-fit.ts` (pure `Frac`/BigInt Fit/Fill pixel math reusing `divisibilityLabel` from `src/lib/sixteen-nine-specs.ts`) and `src/test/video-fit.test.ts` (21 tests); upgraded `VideoAspectRatioV2` with exact pixel content/bar/crop readouts and exact BigInt `visiblePercent` retention percentages (`31.64%`, `37.5%`) on both simulator cards, `W`/`H` power-of-two divisibility chips and display-only nearest-even frame suggestions on the scaled export box (suppressed for decimal source or target inputs; `break-all` guarded for extreme values), fixed the `2.39:1` preset (`160:67`, `1920 × 804`) so it stays selected, added `DCI 4K` (`4096 × 2160`), `1.85:1` (`1998 × 1080`), and `3:2` (`6000 × 4000`) presets, fixed DCI 4K bar math (`67.5 px` UHD / `33.75 px` HD) and unsupported UI coverage copy in `src/routes/video-aspect-ratio.tsx`, and documented bounded video `preset_select` keys (`dci-4k`, `1.85:1`, `3:2`).
+  - Release metadata (`a2d41db`): Bumped `ANALYTICS_UI_VER` to `"20261129c"` and updated `src/routes/README.md` and `docs/tool-analytics.md`. Zero edits to `src/styles.css`, frozen `/` and `/calculator`, `sitemap.xml`, or `llms.txt`.
+- **Live verification**: `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed across all 28 canonical routes, `sitemap.xml`, `robots.txt`, `308` redirects, and `404`; `/_geo/script.js` (`200`, 5,949 bytes), live SSR for `/video-aspect-ratio` and `/v2/video-aspect-ratio`, live client bundle `ui_ver=20261129c`, and Ego Lite live browser smoke check (zero console/page errors) all passed.
+
 ## Visual guide pixel reference & 16:9 divisibility reference release — 2026-11-29
 
 - **Released version**: `e5219817-c9ca-4cae-86b4-8fb3a5578c65` (100% traffic at `2026-11-29T04:33Z` / `12:33 SGT`).
