@@ -169,3 +169,16 @@ Calculator menu (2026-11-14, local): the Calculator primary section is a disclos
 - `guide-internal-links` lists 10 cards: the original 7 plus `/change-image-aspect-ratio`, `/16-9-aspect-ratio-calculator` and `/safe-zone-checker`.
 - One `UPDATED = "2026-11-29"` constant drives the structured-data review date and the visible date, formatted by `formatIsoDateLong` without `Date` or locale APIs so SSR and client output match.
 - TITLE, DESCRIPTION, H1, hero, canonical, the three SVGs, the 7-entry TOC and `shortTitles`, section order and IDs, the sitemap and route inventory are unchanged.
+
+## 16:9 resolution and divisibility reference (2026-11-29, local, not released)
+
+`/16-9-aspect-ratio-calculator` adds static, server-rendered reference content below the calculator. Data comes from `src/lib/sixteen-nine-specs.ts`, which derives every ratio, pixel value and megapixel figure with the BigInt helpers in `src/lib/ratio.ts`. Coverage: `src/test/sixteen-nine-specs.test.ts`.
+
+- `SIXTEEN_NINE_EXAMPLES` (the five calculator presets, 640 × 360 through 3840 × 2160) now lives in `src/lib/sixteen-nine-specs.ts`. `src/components/SixteenNineCalculator.tsx` re-exports it, so `/v2/16-9-aspect-ratio-calculator` keeps its import unchanged.
+- The `#sixteen-nine-table` chart lists 13 exact 16:9 sizes from 560 × 315 to 7680 × 4320 with Standard, Dimensions (px), Megapixels, Width and Height. Width and Height show the highest power-of-two factor up to 16 (`÷16`, `÷8`, `÷4`, `÷2`, `odd`). `deriveSixteenNineSpec` throws `RangeError` for any size that does not reduce to 16:9.
+- The `#sixteen-nine-near-ratios` table lists 1366 × 768 (683:384) and 854 × 480 (427:240) with their decimal ratio and the strict 16:9 width at native height (≈ 1365.33 px and ≈ 853.33 px). It links to `/exact-fractions-vs-rounded-pixels`.
+- Two H2 sections: `#sixteen-nine-why-1080` (1080 = 8 × 135; both sides divide by 16 only when the width is a multiple of 256) and `#sixteen-nine-divisibility` (encoder- and pixel-format-dependent even-dimension requirements and block padding, without blanket encode or downscaling guarantees).
+- Both tables scroll inside keyboard-focusable `v3-table-wrap` regions (`tabIndex={0}`, `role="region"`). Route-scoped head styles (`data-scope="sixteen-nine-calc"`) bound the mobile calculator grid track and preview box width before hydration without altering shared CSS or frozen routes. No client state was added.
+- `sixteen-nine-internal-links` replaces the inline link row with 6 cards: the original `/calculator`, `/video-aspect-ratio`, `/youtube-aspect-ratio` and `/change-image-aspect-ratio`, plus `/ultrawide-aspect-ratio-calculator` and `/what-is-aspect-ratio`. All are in `SITE_PAGES`.
+- TITLE, DESCRIPTION, H1, hero, canonical (`seoLinks(PATH)`) and `AspectRatioCalculatorV2 variant="16:9"` are unchanged. Only the structured-data review date changed, to 2026-11-29. The sitemap and route inventory are unchanged.
+- Pre-change baseline (live GSC URL inspection, 2026-11-29): `Discovered - currently not indexed`, `lastCrawl=None`.

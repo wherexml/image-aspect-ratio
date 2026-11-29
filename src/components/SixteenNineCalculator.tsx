@@ -2,19 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { decimalString, frac, isInteger, parsePositive, roundFrac, simplifyRatio, solve, type ParseResult } from "@/lib/ratio";
+import { SIXTEEN_NINE_EXAMPLES } from "@/lib/sixteen-nine-specs";
 import { useToolTracking } from "@/lib/tool-analytics";
+
+export { SIXTEEN_NINE_EXAMPLES } from "@/lib/sixteen-nine-specs";
 
 type Side = "width" | "height";
 
 const DEFAULTS = { side: "width" as Side, width: "1920", height: "1080" };
 const RW = frac(16n), RH = frac(9n);
-export const SIXTEEN_NINE_EXAMPLES: [number, number, string][] = [
-  [640, 360, "nHD"],
-  [1280, 720, "HD 720p"],
-  [1920, 1080, "Full HD 1080p"],
-  [2560, 1440, "QHD 1440p"],
-  [3840, 2160, "4K UHD"],
-];
 
 /** Positive whole pixels up to 1,000,000; reuses the shared exact parser, then rejects fractions of a pixel. */
 function parsePixels(raw: string): ParseResult {
