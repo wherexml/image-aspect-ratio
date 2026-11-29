@@ -1,4 +1,10 @@
+import type { ImagePlacement } from "@/content/image-placements";
+import type { CanonicalPath } from "@/lib/site";
+import type { LadderInput } from "@/lib/social-specs";
+
 export const SOCIAL_UPDATED = "2026-11-04";
+
+type Size = { width: number; height: number };
 
 export type SocialRatioPage = {
   path:
@@ -15,6 +21,24 @@ export type SocialRatioPage = {
   sections: { title: string; text: string; source?: number }[];
   questions: { question: string; answer: string }[];
   sources: { title: string; url: string }[];
+  /** `source` indexes `sources`; `placement` cites an IMAGE_PLACEMENTS record instead. */
+  ladder?: (LadderInput & { placement?: ImagePlacement["id"] })[];
+  reframe?: { target: Size; sources: Size[] };
+  safeZone?: "tiktok" | "reels" | "shorts";
+  /** Reels only: draw the centered 3:4 window on the safe area figure. */
+  gridWindow?: boolean;
+  tools?: { to: CanonicalPath; label: string; text: string }[];
+};
+
+const VERTICAL_REFRAME: SocialRatioPage["reframe"] = {
+  target: { width: 1080, height: 1920 },
+  sources: [
+    { width: 1920, height: 1080 },
+    { width: 3840, height: 2160 },
+    { width: 1440, height: 1080 },
+    { width: 1080, height: 1080 },
+    { width: 1080, height: 1350 },
+  ],
 };
 
 const verticalSizes = [
@@ -69,11 +93,47 @@ export const SOCIAL_PAGES: SocialRatioPage[] = [
         answer:
           "It calculates dimensions only. Apply the result in your video editor; no video is uploaded, cropped or transcoded here.",
       },
+      {
+        question: "What are the exact 9:16 TikTok sizes in pixels?",
+        answer:
+          "Any width and height in a 9 to 16 proportion works: 540 × 960, 720 × 1280, 1080 × 1920, 1440 × 2560 and 2160 × 3840 are all exactly 9:16. TikTok's Non-Spark in-feed ad guide lists 540 × 960 as its 9:16 minimum; the other sizes are examples of the same shape.",
+      },
+      {
+        question: "How much of a 16:9 video is lost when it fills a 9:16 TikTok frame?",
+        answer:
+          "A centered fill keeps 607.5 × 1080 px of a 1920 × 1080 source, which is 31.64% of its area, and removes 656.25 px from each side. Fitting the whole clip instead scales it to 1080 × 607.5 px with 656.25 px of empty space above and below.",
+      },
     ],
     sources: [
       {
         title: "TikTok: Auction In-Feed Ads specifications and safe zones",
         url: "https://ads.tiktok.com/resources/help/article/tiktok-auction-in-feed-ads?lang=en",
+      },
+    ],
+    ladder: [
+      { width: 540, height: 960, label: "Non-Spark in-feed ad minimum", status: "ad-minimum", source: 0 },
+      { width: 720, height: 1280, label: "720p vertical", status: "example" },
+      { width: 1080, height: 1920, label: "1080p vertical", status: "example" },
+      { width: 1440, height: 2560, label: "1440p vertical", status: "example" },
+      { width: 2160, height: 3840, label: "4K vertical", status: "example" },
+    ],
+    reframe: VERTICAL_REFRAME,
+    safeZone: "tiktok",
+    tools: [
+      {
+        to: "/safe-zone-checker",
+        label: "9:16 safe zone checker",
+        text: "Check where TikTok interface controls may cover text on your own 9:16 frame.",
+      },
+      {
+        to: "/video-aspect-ratio",
+        label: "Video aspect ratio",
+        text: "Compare how 16:9 and 9:16 footage fits or fills phone and desktop screens.",
+      },
+      {
+        to: "/change-image-aspect-ratio",
+        label: "Change image aspect ratio",
+        text: "Crop or pad a local image to 9:16 and download it.",
       },
     ],
   },
@@ -126,11 +186,56 @@ export const SOCIAL_PAGES: SocialRatioPage[] = [
         answer:
           "This page plans video-frame dimensions. A thumbnail is a separate image asset; inspect its framing independently in your publishing workflow.",
       },
+      {
+        question: "What happens to a 9:16 vertical video in a 16:9 frame?",
+        answer:
+          "Fitted whole into 1920 × 1080, a 1080 × 1920 clip is scaled to 607.5 × 1080 px with 656.25 px bars on the left and right. YouTube's guidance is to upload the original shape and let the player adapt, not to bake those bars into the file.",
+      },
+      {
+        question: "Do 1280 × 720, 1920 × 1080 and 3840 × 2160 have even pixel dimensions?",
+        answer:
+          "Yes. All six values are even. The widths 1280, 1920 and 3840 divide by 16, as do the heights 720 and 2160; 1080 divides by 8 but not by 16.",
+      },
     ],
     sources: [
       {
         title: "YouTube Help: Video resolution & aspect ratios",
         url: "https://support.google.com/youtube/answer/6375112?hl=en",
+      },
+    ],
+    ladder: [
+      { width: 640, height: 360, label: "360p", status: "listed", source: 0 },
+      { width: 1280, height: 720, label: "720p", status: "listed", source: 0 },
+      { width: 1920, height: 1080, label: "1080p", status: "listed", source: 0 },
+      { width: 2560, height: 1440, label: "1440p", status: "listed", source: 0 },
+      { width: 3840, height: 2160, label: "2160p (4K)", status: "listed", source: 0 },
+      { width: 7680, height: 4320, label: "4320p (8K)", status: "listed", source: 0 },
+    ],
+    reframe: {
+      target: { width: 1920, height: 1080 },
+      sources: [
+        { width: 1080, height: 1920 },
+        { width: 1080, height: 1080 },
+        { width: 1440, height: 1080 },
+        { width: 2560, height: 1080 },
+        { width: 3440, height: 1440 },
+      ],
+    },
+    tools: [
+      {
+        to: "/16-9-aspect-ratio-calculator",
+        label: "16:9 aspect ratio calculator",
+        text: "Solve a missing 16:9 width or height in whole pixels.",
+      },
+      {
+        to: "/video-aspect-ratio",
+        label: "Video aspect ratio",
+        text: "Compare how 16:9 and 9:16 footage fits or fills phone and desktop screens.",
+      },
+      {
+        to: "/youtube-shorts-aspect-ratio",
+        label: "YouTube Shorts aspect ratio",
+        text: "Plan a vertical or square Short instead of a landscape video.",
       },
     ],
   },
@@ -178,11 +283,47 @@ export const SOCIAL_PAGES: SocialRatioPage[] = [
         answer:
           "No. Preview surfaces and cover crops can differ. Inspect the actual places where your Reel will appear, even if the exported video is exactly 9:16.",
       },
+      {
+        question: "How does a 9:16 Reel relate to a 3:4 preview window?",
+        answer:
+          "A centered 3:4 window on a 1080 × 1920 frame is 1080 × 1440 px, which leaves 240 px above and below outside it. Treat that as planning geometry. Instagram's Help Center lists the standalone Reel cover separately at 420 × 654 px, so check the cover in the app.",
+      },
+      {
+        question: "How much of a 16:9 clip survives in a full-height Reel?",
+        answer:
+          "Filling 1080 × 1920 from a 1920 × 1080 clip keeps a centered 607.5 × 1080 px region, 31.64% of the source area. A 4:3 clip at 1440 × 1080 keeps 42.19%, and a square clip keeps 56.25%.",
+      },
     ],
     sources: [
       {
         title: "Instagram Help Center: Reel size & aspect ratios",
         url: "https://www.facebook.com/help/instagram/1038071743007909",
+      },
+    ],
+    ladder: [
+      { width: 720, height: 1280, label: "720p vertical", status: "example" },
+      { width: 1080, height: 1920, label: "1080p vertical", status: "example" },
+      { width: 1440, height: 2560, label: "1440p vertical", status: "example" },
+      { width: 2160, height: 3840, label: "4K vertical", status: "example" },
+    ],
+    reframe: VERTICAL_REFRAME,
+    safeZone: "reels",
+    gridWindow: true,
+    tools: [
+      {
+        to: "/safe-zone-checker",
+        label: "9:16 safe zone checker",
+        text: "Check where Reels interface controls may cover text on your own 9:16 frame.",
+      },
+      {
+        to: "/instagram-grid-splitter",
+        label: "Instagram grid splitter",
+        text: "Split one image into 3:4 profile grid tiles or carousel slides.",
+      },
+      {
+        to: "/fit-photo-to-instagram",
+        label: "Fit photo to Instagram",
+        text: "Fit a whole photo into a 4:5, 3:4 or 9:16 Instagram frame without cropping it.",
       },
     ],
   },
@@ -231,11 +372,45 @@ export const SOCIAL_PAGES: SocialRatioPage[] = [
         answer:
           "It returns dimensions, not an image file. Use the image ratio tool to inspect a local photo and preview framing, then make the final canvas in an editor.",
       },
+      {
+        question: "Are 1080 × 1920 and 1440 × 2560 interchangeable for a Story?",
+        answer:
+          "They have exactly the same 9:16 shape; 1440 × 2560 holds about 3.69 megapixels against 2.07. Meta's Stories image-ad guide recommends 1440 × 2560 for that ad placement. This page does not claim a required size for organic Stories.",
+      },
+      {
+        question: "How does a 4:5 feed photo fit a 9:16 Story?",
+        answer:
+          "A 1080 × 1350 photo fits whole with 285 px of space above and below. Filling the Story instead keeps about 759.38 × 1350 px of the photo, 70.31% of its area.",
+      },
     ],
     sources: [
       {
         title: "Meta Ads Guide: Instagram Stories image specifications",
         url: "https://www.facebook.com/business/ads-guide/update/image/instagram-story",
+      },
+    ],
+    ladder: [
+      { width: 720, height: 1280, label: "720p vertical", status: "example" },
+      { width: 1080, height: 1920, label: "1080p vertical", status: "example" },
+      { width: 1440, height: 2560, label: "Stories image ad", status: "ad-recommendation", source: 0 },
+      { width: 2160, height: 3840, label: "4K vertical", status: "example" },
+    ],
+    reframe: VERTICAL_REFRAME,
+    tools: [
+      {
+        to: "/fit-photo-to-instagram",
+        label: "Fit photo to Instagram",
+        text: "Fit a whole photo into a 9:16 Story frame without cropping it.",
+      },
+      {
+        to: "/change-image-aspect-ratio",
+        label: "Change image aspect ratio",
+        text: "Crop or pad a local image to 9:16 and download it.",
+      },
+      {
+        to: "/add-padding-to-image",
+        label: "Add padding to an image",
+        text: "Add space around a local image and download the padded file.",
       },
     ],
   },
@@ -288,6 +463,16 @@ export const SOCIAL_PAGES: SocialRatioPage[] = [
         answer:
           "No. It calculates frame dimensions. Check duration, upload date and your channel's applicable rules directly with YouTube.",
       },
+      {
+        question: "How does a square video sit on a 9:16 canvas?",
+        answer:
+          "A 1080 × 1080 square fitted into 1080 × 1920 leaves 420 px above and below. Filling the canvas keeps a centered 607.5 × 1080 px region, 56.25% of the square.",
+      },
+      {
+        question: "Which 9:16 sizes divide by 16 on both sides?",
+        answer:
+          "720 × 1280, 1440 × 2560 and 2160 × 3840 divide by 16 on both sides. 1080 × 1920 is even on both sides; 1080 divides by 8 and 1920 by 16.",
+      },
     ],
     sources: [
       {
@@ -295,5 +480,48 @@ export const SOCIAL_PAGES: SocialRatioPage[] = [
         url: "https://support.google.com/youtube/answer/15424877?hl=en",
       },
     ],
+    ladder: [
+      { width: 720, height: 1280, label: "720p vertical", status: "example" },
+      { width: 1080, height: 1920, label: "1080p vertical", status: "example" },
+      { width: 1080, height: 1080, label: "Square", status: "example" },
+      { width: 2160, height: 3840, label: "Shorts thumbnail", status: "image-asset", placement: "youtube-shorts-thumbnail" },
+    ],
+    reframe: VERTICAL_REFRAME,
+    safeZone: "shorts",
+    tools: [
+      {
+        to: "/safe-zone-checker",
+        label: "9:16 safe zone checker",
+        text: "Check where Shorts interface controls may cover text on your own 9:16 frame.",
+      },
+      {
+        to: "/youtube-aspect-ratio",
+        label: "YouTube aspect ratio",
+        text: "Plan 16:9 landscape uploads and see how the player handles other shapes.",
+      },
+      {
+        to: "/video-aspect-ratio",
+        label: "Video aspect ratio",
+        text: "Compare how 16:9 and 9:16 footage fits or fills phone and desktop screens.",
+      },
+    ],
+  },
+];
+
+export const HUB_FAQS: readonly { question: string; answer: string }[] = [
+  {
+    question: "What aspect ratio works across TikTok, Reels and Shorts?",
+    answer:
+      "A 9:16 canvas such as 1080 × 1920 has the same shape in all three. Each app covers different edges with its interface, so keep titles and captions inside the 792 × 1020 px planning box used by the safe zone checker and confirm in each app's preview.",
+  },
+  {
+    question: "Is 1080 × 1920 the same ratio as 1920 × 1080?",
+    answer:
+      "No. 1080 × 1920 is 9:16 portrait and 1920 × 1080 is 16:9 landscape. Filling one from the other with a centered crop keeps 31.64% of the source area; fitting it whole leaves 656.25 px bars on two sides.",
+  },
+  {
+    question: "Are video sizes and image sizes the same on these platforms?",
+    answer:
+      "No. The video frame table and the image sizes table on this page are separate. For example, a Reel video canvas is 9:16, while Instagram lists the Reel cover at 420 × 654 px, an exact ratio of 70:109.",
   },
 ];

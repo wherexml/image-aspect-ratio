@@ -4,6 +4,7 @@ import {
   SocialPlatformRelatedNav,
   SocialPlatformStudioV2,
 } from "@/components/v2/SocialRatioV2";
+import { SocialPlatformReference } from "@/components/v3/SocialReference";
 import { V3PageShell } from "@/components/v3/V3PageShell";
 import { SOCIAL_UPDATED } from "@/content/social-ratios";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/youtube-aspect-ratio")({
   head: () => ({
     meta: previewSeoMeta(page.title, page.description, page.path),
     links: seoLinks(page.path),
-    scripts: seoScripts(page.title, page.description, page.path, true, SOCIAL_UPDATED),
+    scripts: seoScripts(page.title, page.description, page.path, true, SOCIAL_UPDATED, page.questions),
   }),
   component: YouTubePage,
 });
@@ -32,7 +33,10 @@ function YouTubePage() {
         description: page.answer,
       }}
     >
-      <SocialPlatformStudioV2 path="/youtube-aspect-ratio" />
+      <SocialPlatformStudioV2
+        path="/youtube-aspect-ratio"
+        reference={<SocialPlatformReference path="/youtube-aspect-ratio" />}
+      />
       <SocialPlatformRelatedNav currentPath="/youtube-aspect-ratio" rootLinks />
     </V3PageShell>
   );

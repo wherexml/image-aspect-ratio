@@ -64,7 +64,14 @@ export function seoLinks(path: CanonicalPath, config: SiteConfig = site) {
 }
 
 /** Only facts shown on the page; omit identity URLs until an origin is configured. */
-export function seoScripts(title: string, description: string, path: CanonicalPath, tool = true, updated = CONTENT_UPDATED) {
+export function seoScripts(
+  title: string,
+  description: string,
+  path: CanonicalPath,
+  tool = true,
+  updated = CONTENT_UPDATED,
+  faqs?: readonly { question: string; answer: string }[],
+) {
   const url = canonicalUrl(path);
   const home = canonicalUrl("/");
   const breadcrumb = url && path !== "/" ? {
@@ -98,5 +105,11 @@ export function seoScripts(title: string, description: string, path: CanonicalPa
     ...(breadcrumb ? { breadcrumb: { "@id": breadcrumb["@id"] } } : {}),
   });
   if (breadcrumb) graph.push(breadcrumb);
+  // Same array as the visible questions, so the structured text matches the page.
+  if (faqs && faqs.length > 0) graph.push({
+    "@type": "FAQPage",
+    ...(url ? { "@id": `${url}#faq`, url } : {}),
+    mainEntity: faqs.map(f => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })),
+  });
   return [{ type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c") }];
 }
