@@ -63,6 +63,11 @@ const FEATURES: readonly V3FeatureItem[] = [
     description:
       "Photos and transparent brand assets never leave your device — every pixel renders locally in HTML5 Canvas memory.",
   },
+  {
+    title: "Batch White Borders & ZIP Export",
+    description:
+      "Drop up to 20 photos, lock a 4:5, 3:4, 1:1, or 16:9 canvas, and download every matted image in one local .zip with the same border, color, and format.",
+  },
 ];
 
 const PADDING_USE_CASES = [
@@ -112,6 +117,11 @@ const FAQS: readonly V3FaqItem[] = [
     question: "Does adding a border compress or watermark my original photo?",
     answer:
       "No. Exporting as PNG is completely lossless up to 4096 px on the longest side, and there are zero watermarks or account prompts.",
+  },
+  {
+    question: "Can I add white borders to multiple Instagram carousel photos at once?",
+    answer:
+      "Yes. Select or drop up to 20 photos, pick a locked ratio such as 4:5 (1080×1350) or 3:4 (1080×1440), set your border and color, then choose Download All to save every padded photo together in one local .zip archive. Photos are processed one at a time in your browser and are never uploaded.",
   },
 ];
 
