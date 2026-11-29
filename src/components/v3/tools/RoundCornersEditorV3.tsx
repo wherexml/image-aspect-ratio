@@ -47,7 +47,20 @@ export function RoundCornersEditorV3() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const autoDemoRef = useRef(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unmountedRef = useRef(false);
   const imageCopySupported = useImageCopySupported();
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const loadSample = (fromAutoDemo = false) => {
     void createSyntheticSampleFile("photo-4x3").then(f => {
@@ -185,7 +198,9 @@ export function RoundCornersEditorV3() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     renderRoundedScene(ctx, true);
-  });
+    // renderRoundedScene reads exactly these values; `copied` is deliberately excluded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, dims, effectiveRadius, shapeMode, bgMode, ringWidth, ringColor]);
 
   async function buildPngBlob(): Promise<Blob | null> {
     const off = document.createElement("canvas");
@@ -216,10 +231,18 @@ export function RoundCornersEditorV3() {
       if (!b) throw new Error("encode");
       return b;
     });
-    if (res.ok) {
+    if (res.ok && !unmountedRef.current) {
       trackingRef.current.copy("png");
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        if (!unmountedRef.current) {
+          setCopied(false);
+        }
+      }, 1800);
     }
   }
 

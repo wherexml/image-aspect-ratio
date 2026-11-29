@@ -12,7 +12,7 @@ import { V3PageShell } from "@/components/v3/V3PageShell";
 
 const PAGE_TITLE = "Round Corners of Image Online — Transparent PNG & Circle";
 const DESCRIPTION =
-  "Round image corners with exact pixel radius, per-corner controls, or 50% circle crop. Export crisp transparent PNGs locally—free and no watermark.";
+  "Round image corners with an exact pixel radius or crop a 1:1 circle avatar. Add a border ring and export crisp transparent PNGs locally—free, no watermark.";
 
 const STEPS: readonly V3StepItem[] = [
   {
