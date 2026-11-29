@@ -12,7 +12,7 @@ import { V3PageShell } from "@/components/v3/V3PageShell";
 
 const PAGE_TITLE = "Blur Screenshot & Pixelate Part of Image Online — Free";
 const DESCRIPTION =
-  "Blur sensitive text, emails, API keys, or faces in screenshots locally in your browser. True irreversible Gaussian blur and pixelation—zero uploads.";
+  "Blur or pixelate emails, names, and faces in screenshots locally in your browser. Cover API keys and passwords with solid blocks. Free, with zero uploads.";
 
 const STEPS: readonly V3StepItem[] = [
   {
@@ -28,7 +28,7 @@ const STEPS: readonly V3StepItem[] = [
   {
     title: "Download flattened PNG or JPG",
     description:
-      "Copy directly to your clipboard or download a single-layer PNG or JPG with underlying pixels permanently overwritten.",
+      "Copy directly to your clipboard or download a single-layer PNG or JPG with underlying pixels flattened into one layer.",
   },
 ];
 
@@ -74,12 +74,13 @@ const REDACTION_COMPARISON = [
   {
     mode: "Mosaic Pixelate (Key: M)",
     visual: "Coarse square pixel blocks",
-    recommended: "Faces, street numbers, license plates, and classic pixelated UI previews",
+    recommended: "Faces and classic pixelated UI previews",
   },
   {
     mode: "Filled Solid Block (Key: F)",
     visual: "100% opaque solid color rectangle",
-    recommended: "API keys, passwords, card digits, tokens, and strict security compliance",
+    recommended:
+      "API keys, passwords, card digits, tokens, street numbers, license plates, and strict security compliance",
   },
   {
     mode: "Spotlight Cutout (Key: S)",
@@ -107,7 +108,7 @@ const FAQS: readonly V3FaqItem[] = [
   {
     question: "Can someone unblur or undo the redaction in the downloaded PNG?",
     answer:
-      "No. The downloaded PNG or JPG is a flat, single-layer raster image — original unblurred pixels and annotation history are never embedded in the exported file.",
+      "The downloaded PNG or JPG is a single flat raster layer, so the original pixels and edit history are not stored in the file. Blur and mosaic still leave a luminance trace of the underlying shapes, and short or predictable text such as secrets can sometimes be reconstructed from it. Always use Filled Solid Block (F) for API keys, passwords, or other sensitive identifiers.",
   },
   {
     question: "Can I also add arrows or a clean background after blurring sensitive parts?",
