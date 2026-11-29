@@ -55,7 +55,7 @@ The new keys ship with `ANALYTICS_UI_VER = "20261129c"`.
 
 ### OG safe zone keys (`og_safe_zone`)
 
-`preset_select` `preset` values sent by `/og-image-safe-zone` (`calculation_mode: frame`) form a bounded set. No event names, parameters or GA4 dimensions were added, and `src/lib/tool-analytics.ts` is unchanged.
+`preset_select` `preset` values sent by `/og-image-safe-zone` (`calculation_mode: frame`) form a bounded set. No event names, parameters or GA4 dimensions were added; the keys ship with `ANALYTICS_UI_VER = "20261129d"`.
 
 | Key | When |
 | --- | --- |
