@@ -1,5 +1,17 @@
 # Cloudflare deployment
 
+## Batch matting ZIP, social keyword reference & V3 hygiene release — 2026-11-29
+
+- **Released version**: `6761ca98-89ed-432c-a893-a390604ef0a6` (100% traffic at `2026-11-29T12:20Z` / `20:20 SGT`).
+- **Source commits**: `131dc27` (building on merge commits `f17b55d` from `feat/padding-batch-zip` `5f6117e`, `75430b0` from `feat/social-keyword-reference` `156a13f`, and hygiene commits `ead944b`, `2a7188c`, `0e0c2e7`).
+- **Prior active & safe rollback version**: `9cab3281-3e13-460a-9875-d5f7d4eaa05e`.
+- **Scope**:
+  - Iteration 6 Spec 1 (`ead944b`, `2a7188c`, `0e0c2e7`): Aligned `/blur-screenshot` copy with flat-layer export limits and recommended Filled Solid Block for secrets/plates/addresses; dropped unsupported `per-corner` claim and bounded repaint/Copy timers on `/round-corners-image`; added true inline `aspectRatio` tile thumbnails, stale-slice `sliceGenRef` cancellation, and fail-whole-ZIP encode guards on `/instagram-grid-splitter`.
+  - Iteration 6 Spec 2 (`5f6117e` → `f17b55d`): Added `src/lib/padding-batch.ts` and `src/test/padding-batch.test.ts` (34 tests); upgraded `/add-padding-to-image` (`ImagePaddingEditorV3`) with 20-photo mixed-ratio batch matting, filmstrip preview/remove controls, locked-ratio (`4:5`, `3:4`, `1:1`, `16:9`) sequential decode-and-release ZIP export (`padded-<ratio>-<n>-photos.zip`), explicit Auto-mode guard, serialized drop/export locking, and bounded `add_padding` batch `preset_select` keys.
+  - Iteration 7 (`156a13f` → `75430b0`): Added `src/lib/safe-zone-specs.ts`, `src/lib/social-specs.ts`, `src/components/v3/SocialReference.tsx`, `src/test/social-specs.test.ts` (13 tests), and `src/test/social-reference.test.tsx` (16 tests); upgraded all 5 social platform pages (`/tiktok-aspect-ratio`, `/youtube-aspect-ratio`, `/instagram-reel-aspect-ratio`, `/instagram-story-aspect-ratio`, `/youtube-shorts-aspect-ratio`) and `/social-media` with BigInt-derived SSR pixel ladders, Fit/Fill reframe tables, planning-guide SVG safe-area figures (TikTok, Reels with centered 3:4 window, Shorts), calculator divisibility chips & nearest-even suggestions, 13 new Q&As, contextual tool links, and optional `FAQPage` JSON-LD in `seoScripts` (while keeping `HUB_FAQS` in `social-ratios.ts` so `/` and `/calculator` add zero `SocialReference` preloads, and keeping `/v2/*` isolated to 3 FAQs and zero tables).
+  - Release metadata (`131dc27`): Bumped `ANALYTICS_UI_VER` to `"20261129e"`. Zero edits to `src/styles.css`, frozen `/` and `/calculator`, `sitemap.xml`, or `llms.txt`.
+- **Live verification**: `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed 36/36; `/_geo/script.js` (`200`, 5,949 bytes), frozen `/` and `/calculator` inline CSS (`347,738 bytes`, `sha256=ec5e03e9...`, zero `SocialReference` preload), live `/add-padding-to-image` batch matting copy, live `FAQPage` JSON-LD on all 6 social routes, and live client bundle `ui_ver=20261129e` (`/assets/segmented-control-iMQlIHfs.js`) all passed.
+
 ## OG budgeted export, Fill focal pan & padding hygiene release — 2026-11-29
 
 - **Released version**: `9cab3281-3e13-460a-9875-d5f7d4eaa05e` (100% traffic at `2026-11-29T08:17Z` / `16:17 SGT`).
