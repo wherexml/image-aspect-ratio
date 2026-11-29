@@ -1,5 +1,16 @@
 # Cloudflare deployment
 
+## Visual guide pixel reference & 16:9 divisibility reference release — 2026-11-29
+
+- **Released version**: `e5219817-c9ca-4cae-86b4-8fb3a5578c65` (100% traffic at `2026-11-29T04:33Z` / `12:33 SGT`).
+- **Source commits**: `51b81de` (building on `aed1fc5` and `b7ce983`).
+- **Prior active & safe rollback version**: `9d75046d-d716-4cc3-a924-1f64dc10f4b0`.
+- **Scope**:
+  - Iteration 3A (`aed1fc5`): Added the exact 10×3 pixel-dimension reference table (`src/lib/ratio-pixel-reference.ts`, BigInt-verified, 30 unique sizes including `1086 × 1448` for `3:4` and strict `7:3` sizes for `21:9`) inside `/what-is-aspect-ratio`, updated `choosing-a-ratio` guidance to point to `/change-image-aspect-ratio`, expanded `guide-internal-links` from 7 to 10 cards, and unified structured-data/visible review date via `UPDATED = "2026-11-29"` (`formatIsoDateLong`).
+  - Iteration 3B (`b7ce983`): Added `src/lib/sixteen-nine-specs.ts` (100% BigInt ratios, megapixels, and power-of-two divisibility labels; shared `SIXTEEN_NINE_EXAMPLES` re-exported by `SixteenNineCalculator.tsx` for `/v2/16-9-aspect-ratio-calculator`), rendering a 13-row exact 16:9 table (`560 × 315` to `7680 × 4320`), a 2-row near-16:9 table (`1366 × 768` = `683:384`, `854 × 480` = `427:240`), two explanatory H2 sections (why `1080` divides by `8` not `16`; encoder/pixel-format-dependent even dimensions and block padding), 6 related tool cards, and route-scoped head styles (`[data-scope="sixteen-nine-calc"]`) eliminating pre-hydration 360px horizontal overflow without altering shared CSS or frozen routes.
+  - Release metadata (`51b81de`): Bumped `ANALYTICS_UI_VER` to `"20261129b"` and updated `src/routes/README.md`. Frozen `/` and `/calculator`, `sitemap.xml`, and `llms.txt` remained untouched.
+- **Live verification**: `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed across all 28 canonical routes, `sitemap.xml`, `robots.txt`, `308` query-preserving redirects, and `404`; `/_geo/script.js` (`200`, 5,949 bytes), live SSR for `/16-9-aspect-ratio-calculator`, `/what-is-aspect-ratio`, and `/v2/16-9-aspect-ratio-calculator`, live client bundle `ui_ver=20261129b` (`/assets/segmented-control-pj3-0Stt.js`), and Ego Lite live browser verification on `https://imageaspectratio.com` (zero console/page errors, zero overflow) all passed.
+
 ## Ultrawide reference & Frame Editor Social Pack release — 2026-11-29
 
 - **Released version**: `9d75046d-d716-4cc3-a924-1f64dc10f4b0` (100% traffic at `2026-11-29T03:25Z` / `11:25 SGT`).
