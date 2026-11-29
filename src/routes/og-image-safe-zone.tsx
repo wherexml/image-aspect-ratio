@@ -28,7 +28,7 @@ const STEPS: readonly V3StepItem[] = [
   {
     title: "Export <280 KB WhatsApp-safe 1200×630",
     description:
-      "Download an automatically size-budgeted 1200×630 JPG (<280 KB) so mobile messaging apps never drop your preview thumbnail.",
+      "Download a 1200×630 JPG encoded from Q90 down to Q30 until it fits under 280 KB. The tool shows the real exported size first and warns if Q30 still exceeds the budget.",
   },
 ];
 
@@ -46,7 +46,7 @@ const FEATURES: readonly V3FeatureItem[] = [
   {
     title: "Automatic < 300 KB File Size Check & Fix",
     description:
-      "Flags oversized PNGs that WhatsApp silently refuses to unfurl, and encodes a crisp 1200×630 JPG guaranteed under 280 KB in one click.",
+      "Flags oversized source files and measures the real exported JPG size, stepping quality from Q90 to Q30 to fit under 280 KB, with a clear warning when a detailed image cannot.",
   },
   {
     title: "X Domain Pill Exclusion Overlay",
@@ -82,7 +82,7 @@ const FAQS: readonly V3FaqItem[] = [
   {
     question: "Why is my og:image showing on X and LinkedIn, but completely missing on WhatsApp?",
     answer:
-      "The most common culprit is file size: lossless 1200×630 PNGs often weigh 700 KB to 2 MB, exceeding WhatsApp’s strict mobile fetch budget (~300 KB). Use the Export WhatsApp-Safe 1200×630 JPG (<280 KB) button above to guarantee fast mobile unfurling.",
+      "The most common culprit is file size: lossless 1200×630 PNGs often weigh 700 KB to 2 MB, exceeding WhatsApp’s strict mobile fetch budget (~300 KB). The JPG export above steps quality from Q90 down to Q30 until the file is under 280 KB and shows the measured size; if Q30 is still over budget, it warns you and saves a plain JPG instead.",
   },
   {
     question: "How is this different from OpenGraph.xyz or LinkedIn Post Inspector?",
