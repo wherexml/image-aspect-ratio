@@ -15,8 +15,22 @@ import {
   SliderThumb,
   SliderTrack,
 } from "@ui-sdk/react/slider";
-import { Check, Copy, Download } from "lucide-react";
+import { Check, Copy, Download, FolderArchive, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createPaddingSceneEncoder,
+  createSequentialThumbnailer,
+  decodePaddingBatchFile,
+  encodePaddingScene,
+  exportPaddingBatchZip,
+  ingestPaddingBatchFiles,
+  PADDING_BATCH_MAX_FILES,
+  paddingBatchTelemetryKey,
+  renderPaddingCanvas,
+  type PaddingBatchQueueItem,
+  type PaddingFillKind,
+  type PaddingRenderSettings,
+} from "@/lib/padding-batch";
 import {
   computePaddingScene,
   parseValidHexColor,
@@ -33,7 +47,11 @@ import {
 
 type PaddingStyleId = "uniform" | "polaroid" | "custom";
 type CanvasTargetId = PaddingCanvasTargetId;
-type FillKind = "white" | "cream" | "black" | "transparent" | "custom";
+type FillKind = PaddingFillKind;
+
+const revokeThumbs = (items: readonly { thumbUrl: string | null }[]) => {
+  for (const item of items) if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl);
+};
 
 const FILL_SWATCHES: readonly { id: FillKind; label: string; hex: string }[] = [
   { id: "white", label: "White", hex: "#FFFFFF" },
@@ -50,15 +68,59 @@ export function ImagePaddingEditorV3() {
   const tracking = useToolTracking("add_padding", "frame", null);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
+
+  // Batch queue (2+ photos). Single-photo use keeps `queue` empty.
+  const [queue, setQueue] = useState<PaddingBatchQueueItem[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [batchNotice, setBatchNotice] = useState<string>("");
+  const [batchError, setBatchError] = useState<string>("");
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const [batchExporting, setBatchExporting] = useState<boolean>(false);
+  const queueRef = useRef<PaddingBatchQueueItem[]>([]);
+  // Bumped to abandon an in-flight intake or batch export (replace, add, remove, clear, unmount).
+  const intakeGenRef = useRef(0);
+  const batchGenRef = useRef(0);
+  const batchAddedTrackedRef = useRef(false);
+  // The file this editor last asked useLocalToolImage to read, and whether that read stays untracked.
+  const ownReadFileRef = useRef<File | null>(null);
+  const suppressReadTrackingRef = useRef(false);
+  // The user file currently in the preview (null for the demo sample, paste or V2 handoff).
+  const activeSingleFileRef = useRef<File | null>(null);
+  const userActedRef = useRef(false);
+  const itemSeqRef = useRef(0);
+  const intakingRef = useRef(false);
+  const pendingAppendRef = useRef<File[]>([]);
+  const singleExportingRef = useRef(false);
+
   const { loaded, reading, inputError, readFile, clearImage } = useLocalToolImage(img => {
     const isAutoDemo = autoDemoLoadingRef.current;
     autoDemoLoadingRef.current = false;
+    if (!isAutoDemo) {
+      userActedRef.current = true;
+    }
     setIsDemoSample(sampleLoadingRef.current);
     sampleLoadingRef.current = false;
-    if (!isAutoDemo) {
+    const own = ownReadFileRef.current;
+    const isOwn =
+      own !== null && img.name === (own.name || "pasted-image.png") && img.byteSize === own.size;
+    const suppress = isOwn && suppressReadTrackingRef.current;
+    ownReadFileRef.current = null;
+    suppressReadTrackingRef.current = false;
+    if (isOwn) {
+      activeSingleFileRef.current = own;
+    } else {
+      // Paste, V2 handoff or sample: return to single-photo mode.
+      activeSingleFileRef.current = null;
+      resetBatch();
+    }
+    if (!isAutoDemo && !suppress) {
       trackingRef.current.imageRead(`${img.width}x${img.height}`);
     }
   });
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
+  const readingRef = useRef(reading);
+  readingRef.current = reading;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const autoDemoRef = useRef(false);
@@ -74,11 +136,62 @@ export function ImagePaddingEditorV3() {
         clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
       }
+      intakeGenRef.current++;
+      intakingRef.current = false;
+      pendingAppendRef.current = [];
+      batchGenRef.current++;
+      revokeThumbs(queueRef.current);
+      queueRef.current = [];
     };
   }, []);
 
+  function commitQueue(next: PaddingBatchQueueItem[]) {
+    queueRef.current = next;
+    setQueue(next);
+  }
+
+  function abortBatchExport() {
+    batchGenRef.current++;
+    setBatchExporting(false);
+    setBatchProgress(null);
+  }
+
+  /** Cancels intake and export, revokes every thumbnail URL and empties the queue. */
+  function resetBatch() {
+    intakeGenRef.current++;
+    intakingRef.current = false;
+    pendingAppendRef.current = [];
+    abortBatchExport();
+    revokeThumbs(queueRef.current);
+    commitQueue([]);
+    setActiveId(null);
+    setBatchNotice("");
+    setBatchError("");
+  }
+
+  function readOwnFile(file: File, suppressTracking: boolean) {
+    ownReadFileRef.current = file;
+    suppressReadTrackingRef.current = suppressTracking;
+    sampleLoadingRef.current = false;
+    void readFile(file);
+  }
+
   const loadSample = (fromAutoDemo = false) => {
+    if (!fromAutoDemo) {
+      resetBatch();
+      activeSingleFileRef.current = null;
+    }
     void createSyntheticSampleFile("photo-4x3").then(f => {
+      // A late auto demo must never replace user files or a V2 handoff image.
+      if (
+        fromAutoDemo &&
+        (unmountedRef.current ||
+          userActedRef.current ||
+          readingRef.current ||
+          loadedRef.current !== null)
+      ) {
+        return;
+      }
       sampleLoadingRef.current = true;
       autoDemoLoadingRef.current = fromAutoDemo;
       void readFile(f);
@@ -136,70 +249,10 @@ export function ImagePaddingEditorV3() {
           ? "#09090B"
           : customHex;
 
-  function renderPaddingCanvas(ctx: CanvasRenderingContext2D, previewCheckerboard: boolean, exportFmt: "png" | "jpeg") {
-    const { outW, outH, imgX, imgY, imgW, imgH } = scene;
-    ctx.clearRect(0, 0, outW, outH);
-
-    if (fillKind === "transparent") {
-      if (exportFmt === "jpeg") {
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, outW, outH);
-      } else if (previewCheckerboard) {
-        const tile = Math.max(12, Math.round(Math.min(outW, outH) / 42));
-        ctx.fillStyle = "#FAFAFA";
-        ctx.fillRect(0, 0, outW, outH);
-        ctx.fillStyle = "#E4E4E7";
-        for (let y = 0; y < outH; y += tile) {
-          for (let x = (Math.floor(y / tile) % 2) * tile; x < outW; x += tile * 2) {
-            ctx.fillRect(x, y, tile, tile);
-          }
-        }
-      }
-    } else {
-      ctx.fillStyle = resolvedFillHex;
-      ctx.fillRect(0, 0, outW, outH);
-    }
-
-    if (loaded) {
-      const r = Math.min(photoRadius, imgW / 2, imgH / 2);
-      if (photoShadow > 0) {
-        ctx.save();
-        ctx.shadowColor = `rgba(15, 23, 42, ${(0.08 + (photoShadow / 100) * 0.28).toFixed(2)})`;
-        ctx.shadowBlur = (photoShadow / 100) * 48;
-        ctx.shadowOffsetY = (photoShadow / 100) * 16;
-        ctx.fillStyle = "#000000";
-        ctx.beginPath();
-        ctx.roundRect(imgX, imgY, imgW, imgH, r);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(imgX, imgY, imgW, imgH, r);
-      ctx.clip();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(loaded.img, imgX, imgY, imgW, imgH);
-      ctx.restore();
-    } else {
-      ctx.save();
-      ctx.fillStyle = "rgba(148, 163, 184, 0.22)";
-      ctx.strokeStyle = "rgba(100, 116, 139, 0.5)";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([12, 10]);
-      ctx.beginPath();
-      ctx.roundRect(imgX, imgY, imgW, imgH, Math.min(photoRadius, 24));
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = fillKind === "black" ? "#FAFAFA" : "#334155";
-      ctx.textAlign = "center";
-      ctx.font = "700 34px system-ui, -apple-system, sans-serif";
-      ctx.fillText("Drop or Paste Photo Here (Cmd+V)", outW / 2, outH / 2);
-      ctx.restore();
-    }
-  }
+  const renderSettings = useMemo<PaddingRenderSettings>(
+    () => ({ fillKind, resolvedFillHex, photoRadius, photoShadow }),
+    [fillKind, resolvedFillHex, photoRadius, photoShadow],
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -208,57 +261,318 @@ export function ImagePaddingEditorV3() {
     canvas.height = scene.outH;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    renderPaddingCanvas(ctx, true, format);
+    renderPaddingCanvas(ctx, scene, loaded?.img ?? null, renderSettings, true, format);
     // renderPaddingCanvas reads exactly these values; `copied` is deliberately excluded.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, scene, fillKind, resolvedFillHex, photoRadius, photoShadow, format]);
+  }, [loaded, scene, renderSettings, format]);
 
   async function buildExportBlob(targetFormat: "png" | "jpeg"): Promise<Blob | null> {
     const off = document.createElement("canvas");
-    off.width = scene.outW;
-    off.height = scene.outH;
-    const ctx = off.getContext("2d");
-    if (!ctx) return null;
-    renderPaddingCanvas(ctx, false, targetFormat);
-    const mime = targetFormat === "jpeg" ? "image/jpeg" : "image/png";
-    const blob = await new Promise<Blob | null>(r =>
-      off.toBlob(r, mime, targetFormat === "jpeg" ? 0.92 : undefined),
-    );
-    off.width = 0;
-    off.height = 0;
-    return blob;
+    try {
+      return await encodePaddingScene(off, loaded?.img ?? null, scene, renderSettings, targetFormat);
+    } finally {
+      off.width = 0;
+      off.height = 0;
+    }
   }
 
   async function handleDownload() {
-    if (!loaded) return;
-    const blob = await buildExportBlob(format);
-    if (!blob) return;
-    const ext = format === "jpeg" ? "jpg" : "png";
-    triggerBlobDownload(blob, `padded-image-${scene.outW}x${scene.outH}.${ext}`);
-    trackingRef.current.imageExport(format);
+    if (!loaded || reading || batchExporting || singleExportingRef.current || ownReadFileRef.current) {
+      return;
+    }
+    const snapLoaded = loaded;
+    singleExportingRef.current = true;
+    try {
+      const blob = await buildExportBlob(format);
+      if (!blob || unmountedRef.current || loadedRef.current !== snapLoaded) return;
+      const ext = format === "jpeg" ? "jpg" : "png";
+      triggerBlobDownload(blob, `padded-image-${scene.outW}x${scene.outH}.${ext}`);
+      trackingRef.current.imageExport(format);
+    } finally {
+      singleExportingRef.current = false;
+    }
   }
 
   async function handleCopy() {
-    if (!loaded || !imageCopySupported) return;
-    const res = await copyPngBlobSafe(async () => {
-      const b = await buildExportBlob("png");
-      if (!b) throw new Error("encode");
-      return b;
-    });
-    if (res.ok && !unmountedRef.current) {
-      trackingRef.current.copy("png");
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current);
-      }
-      setCopied(true);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        if (!unmountedRef.current) {
-          setCopied(false);
+    if (
+      !loaded ||
+      !imageCopySupported ||
+      reading ||
+      batchExporting ||
+      singleExportingRef.current ||
+      ownReadFileRef.current
+    ) {
+      return;
+    }
+    const snapLoaded = loaded;
+    singleExportingRef.current = true;
+    try {
+      const res = await copyPngBlobSafe(async () => {
+        if (loadedRef.current !== snapLoaded) throw new Error("stale");
+        const b = await buildExportBlob("png");
+        if (!b || loadedRef.current !== snapLoaded) throw new Error("encode");
+        return b;
+      });
+      if (res.ok && !unmountedRef.current && loadedRef.current === snapLoaded) {
+        trackingRef.current.copy("png");
+        if (copyTimerRef.current !== null) {
+          clearTimeout(copyTimerRef.current);
         }
-      }, 1800);
+        setCopied(true);
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          if (!unmountedRef.current) {
+            setCopied(false);
+          }
+        }, 1800);
+      }
+    } finally {
+      singleExportingRef.current = false;
     }
   }
+
+  /**
+   * Picker (`replace`) swaps the whole set; drop (`append`) adds to it. Rapid consecutive drops queue
+   * sequentially so none are lost. Replacing an existing queue validates first so invalid files keep
+   * the current photos intact. 2+ photos build the batch queue and switch Auto to 4:5.
+   */
+  async function handleIncomingFiles(files: readonly File[], mode: "replace" | "append") {
+    if (files.length === 0) return;
+    userActedRef.current = true;
+
+    if (mode === "append" && intakingRef.current) {
+      pendingAppendRef.current.push(...files);
+      return;
+    }
+
+    const gen = ++intakeGenRef.current;
+    pendingAppendRef.current = [];
+    abortBatchExport();
+    setBatchError("");
+
+    let currentMode: "replace" | "append" = mode;
+    let batchFiles: File[] = [...files];
+    intakingRef.current = true;
+    const noticeParts: string[] = [];
+
+    try {
+      while (batchFiles.length > 0 && gen === intakeGenRef.current) {
+        const current = currentMode === "append" ? queueRef.current : [];
+        const seedFile =
+          currentMode === "append" && current.length === 0 && loadedRef.current
+            ? activeSingleFileRef.current
+            : null;
+
+        if (queueRef.current.length === 0 && !seedFile && batchFiles.length === 1) {
+          setBatchNotice("");
+          readOwnFile(batchFiles[0]!, false);
+          if (pendingAppendRef.current.length === 0) return;
+          batchFiles = pendingAppendRef.current.splice(0);
+          currentMode = "append";
+          continue;
+        }
+
+        const incoming = seedFile ? [seedFile, ...batchFiles] : [...batchFiles];
+        setBatchNotice(`Reading ${incoming.length} ${incoming.length === 1 ? "photo" : "photos"}…`);
+        const thumbnailer = createSequentialThumbnailer();
+        let result: Awaited<ReturnType<typeof ingestPaddingBatchFiles>> = null;
+        try {
+          result = await ingestPaddingBatchFiles({
+            incoming,
+            existingCount: current.length,
+            decodeAndThumb: f => thumbnailer.decodeAndThumb(f),
+            isAborted: () => gen !== intakeGenRef.current,
+          });
+        } catch {
+          result = null;
+        } finally {
+          thumbnailer.dispose();
+        }
+        if (gen !== intakeGenRef.current) {
+          if (result) revokeThumbs(result.accepted);
+          return;
+        }
+        if (!result) {
+          setBatchNotice("");
+          return;
+        }
+
+        const addedCount = result.accepted.filter(a => a.file !== seedFile).length;
+        if (addedCount === 0) {
+          // Nothing new was usable: keep the previous photos and settings intact.
+          revokeThumbs(result.accepted);
+          if (noticeParts.length > 0) {
+            setBatchNotice(noticeParts.join(" "));
+          } else {
+            setBatchNotice("");
+          }
+          setBatchError(result.notice || "No photos were added.");
+        } else {
+          if (result.notice) noticeParts.push(result.notice);
+          const newItems: PaddingBatchQueueItem[] = result.accepted.map(a => ({
+            id: `pad-batch-${++itemSeqRef.current}`,
+            file: a.file,
+            thumbUrl: a.thumbUrl,
+          }));
+          if (currentMode === "replace") revokeThumbs(queueRef.current);
+          const nextQueue = [...current, ...newItems];
+          setBatchNotice(noticeParts.join(" "));
+
+          if (nextQueue.length < 2) {
+            // One usable photo: stay in single-photo mode (Auto is preserved).
+            revokeThumbs(nextQueue);
+            commitQueue([]);
+            setActiveId(null);
+            const only = nextQueue[0]!;
+            if (only.file !== seedFile) readOwnFile(only.file, false);
+          } else {
+            commitQueue(nextQueue);
+            setCanvasTarget(t => (t === "expand" ? "4:5" : t));
+            if (!batchAddedTrackedRef.current) {
+              batchAddedTrackedRef.current = true;
+              trackingRef.current.preset("batch_add");
+            }
+            // Preview the first newly added photo; this is the one tracked read for the new set.
+            const firstNew = newItems.find(i => i.file !== seedFile) ?? newItems[0]!;
+            setActiveId(firstNew.id);
+            readOwnFile(firstNew.file, false);
+          }
+        }
+
+        if (pendingAppendRef.current.length > 0 && gen === intakeGenRef.current) {
+          batchFiles = pendingAppendRef.current.splice(0);
+          currentMode = "append";
+        } else {
+          batchFiles = [];
+        }
+      }
+    } finally {
+      if (gen === intakeGenRef.current) {
+        intakingRef.current = false;
+      }
+    }
+  }
+
+  function selectQueueItem(item: PaddingBatchQueueItem) {
+    if (item.id === activeId || batchExporting) return;
+    setActiveId(item.id);
+    readOwnFile(item.file, true);
+  }
+
+  function removeQueueItem(id: string) {
+    const current = queueRef.current;
+    const idx = current.findIndex(i => i.id === id);
+    if (idx < 0) return;
+    const removed = current[idx]!;
+    intakeGenRef.current++;
+    intakingRef.current = false;
+    pendingAppendRef.current = [];
+    abortBatchExport();
+    setBatchNotice("");
+    revokeThumbs([removed]);
+    const nextQueue = current.filter(i => i.id !== id);
+    const wasActive = removed.id === activeId;
+
+    if (nextQueue.length < 2) {
+      revokeThumbs(nextQueue);
+      commitQueue([]);
+      setActiveId(null);
+      const remaining = nextQueue[0];
+      if (remaining) {
+        activeSingleFileRef.current = remaining.file;
+        if (wasActive) readOwnFile(remaining.file, true);
+      }
+      return;
+    }
+
+    commitQueue(nextQueue);
+    if (wasActive) {
+      const next = nextQueue[Math.min(idx, nextQueue.length - 1)]!;
+      setActiveId(next.id);
+      readOwnFile(next.file, true);
+    }
+  }
+
+  async function handleDownloadBatchZip() {
+    if (
+      !loaded ||
+      reading ||
+      batchExporting ||
+      singleExportingRef.current ||
+      canvasTarget === "expand" ||
+      queue.length < 2
+    ) {
+      return;
+    }
+    // Snapshot every setting at click time; later edits never alter an active export.
+    const target = canvasTarget;
+    const margins = activeMargins;
+    const settings = renderSettings;
+    const exportFormat = format;
+    const items = queue.map(i => ({ file: i.file }));
+    const gen = ++batchGenRef.current;
+    setBatchError("");
+    setBatchNotice("");
+    setBatchExporting(true);
+    setBatchProgress(null);
+    const encoder = createPaddingSceneEncoder();
+    const decodeBatchItem = async (file: File) => {
+      const activePreview = loadedRef.current;
+      if (
+        activePreview &&
+        activeSingleFileRef.current === file &&
+        activePreview.name === (file.name || "pasted-image.png") &&
+        activePreview.byteSize === file.size
+      ) {
+        return {
+          img: activePreview.img,
+          width: activePreview.width,
+          height: activePreview.height,
+          release: () => {},
+        };
+      }
+      return decodePaddingBatchFile(file);
+    };
+    try {
+      const result = await exportPaddingBatchZip({
+        items,
+        canvasTarget: target,
+        margins,
+        settings,
+        format: exportFormat,
+        decodeFile: decodeBatchItem,
+        encodeScene: encoder.encodeScene,
+        isAborted: () => gen !== batchGenRef.current,
+        onProgress: (current, total) => {
+          if (gen === batchGenRef.current) setBatchProgress({ current, total });
+        },
+      });
+      if (!result || gen !== batchGenRef.current) return;
+      triggerBlobDownload(result.blob, result.filename);
+      trackingRef.current.preset(paddingBatchTelemetryKey(result.count));
+      trackingRef.current.imageExport(`zip:batch:${exportFormat}`);
+    } catch (err) {
+      if (gen === batchGenRef.current) {
+        setBatchError(
+          err instanceof Error && err.message.startsWith("Could not export photo")
+            ? err.message
+            : "Could not create the ZIP. Try again.",
+        );
+      }
+    } finally {
+      encoder.dispose();
+      if (gen === batchGenRef.current) {
+        setBatchExporting(false);
+        setBatchProgress(null);
+      }
+    }
+  }
+
+  const showBatch = queue.length >= 2;
+  const activeIndex = showBatch ? queue.findIndex(i => i.id === activeId) : -1;
+  const batchStatus =
+    batchExporting && batchProgress
+      ? `Encoding ${batchProgress.current} / ${batchProgress.total}…`
+      : batchNotice;
 
   return (
     <section
@@ -267,27 +581,22 @@ export function ImagePaddingEditorV3() {
       onDragOver={e => e.preventDefault()}
       onDrop={e => {
         e.preventDefault();
-        const f = e.dataTransfer.files?.[0];
-        if (f) {
-          sampleLoadingRef.current = false;
-          void readFile(f);
-        }
+        const files = Array.from(e.dataTransfer.files ?? []);
+        if (files.length > 0) void handleIncomingFiles(files, "append");
       }}
       data-testid="padding-editor"
     >
       <input
         ref={fileInputRef}
         type="file"
+        multiple
         accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
         className="sr-only"
         aria-label="Upload image to add padding or white border"
         onChange={e => {
-          const f = e.target.files?.[0];
-          if (f) {
-            sampleLoadingRef.current = false;
-            void readFile(f);
-          }
+          const files = Array.from(e.target.files ?? []);
           e.currentTarget.value = "";
+          if (files.length > 0) void handleIncomingFiles(files, "replace");
         }}
       />
 
@@ -299,6 +608,9 @@ export function ImagePaddingEditorV3() {
         onTrySample={() => loadSample(false)}
         onClear={() => {
           setIsDemoSample(false);
+          resetBatch();
+          activeSingleFileRef.current = null;
+          ownReadFileRef.current = null;
           clearImage();
         }}
         uploadTestId="padding-upload-btn"
@@ -338,6 +650,77 @@ export function ImagePaddingEditorV3() {
                 <p role="alert" className="mt-2 text-xs font-medium text-destructive">
                   {inputError}
                 </p>
+              )}
+              {showBatch && (
+                <div
+                  className="mt-4 w-full space-y-2 border-t border-border pt-3"
+                  data-testid="padding-batch-strip"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-foreground">
+                      Batch queue ({queue.length} / {PADDING_BATCH_MAX_FILES} photos)
+                    </span>
+                    <span className="num text-muted-foreground">
+                      {activeIndex >= 0 ? `Previewing ${activeIndex + 1} of ${queue.length}` : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {queue.map((item, idx) => {
+                      const isActive = item.id === activeId;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex shrink-0 items-center gap-1.5 rounded-lg border p-1 text-xs transition ${
+                            isActive
+                              ? "border-primary bg-primary/10 text-foreground"
+                              : "border-border bg-background text-muted-foreground"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={isActive}
+                            aria-label={`Preview photo ${idx + 1}: ${item.file.name}`}
+                            onClick={() => selectQueueItem(item)}
+                            className="flex min-w-0 items-center gap-1.5 text-left"
+                            data-testid={`batch-thumb-${idx + 1}`}
+                          >
+                            {item.thumbUrl ? (
+                              <img
+                                src={item.thumbUrl}
+                                alt=""
+                                className="shrink-0 rounded-md border border-border bg-muted object-cover"
+                                style={{ width: 40, height: 40, objectFit: "cover" }}
+                              />
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className="shrink-0 rounded-md border border-border bg-muted"
+                                style={{ width: 40, height: 40 }}
+                              />
+                            )}
+                            <span className="flex min-w-0 flex-col">
+                              <span className="num text-[11px] font-semibold">
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <span className="truncate" style={{ maxWidth: 96 }}>
+                                {item.file.name}
+                              </span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.file.name}`}
+                            onClick={() => removeQueueItem(item.id)}
+                            className="rounded-md p-1 text-muted-foreground hover:text-foreground"
+                            data-testid={`batch-remove-${idx + 1}`}
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </>
           )}
@@ -563,7 +946,7 @@ export function ImagePaddingEditorV3() {
             <div className="flex gap-2">
               {imageCopySupported && (
                 <Button
-                  disabled={!loaded}
+                  disabled={!loaded || reading || batchExporting}
                   focusableWhenDisabled
                   onClick={() => void handleCopy()}
                   className="v2-btn text-xs"
@@ -573,7 +956,7 @@ export function ImagePaddingEditorV3() {
                 </Button>
               )}
               <Button
-                disabled={!loaded}
+                disabled={!loaded || reading || batchExporting}
                 focusableWhenDisabled
                 onClick={() => void handleDownload()}
                 className="v2-btn v2-btn--primary flex-1 justify-center text-xs"
@@ -584,6 +967,49 @@ export function ImagePaddingEditorV3() {
               </Button>
             </div>
           </div>
+
+          {(showBatch || batchNotice || batchError || batchExporting) && (
+            <div className="space-y-2 border-t border-border pt-4" data-testid="padding-batch-panel">
+              {showBatch && (
+                <Button
+                  disabled={!loaded || reading || batchExporting || canvasTarget === "expand"}
+                  focusableWhenDisabled
+                  onClick={() => void handleDownloadBatchZip()}
+                  className="v2-btn v2-btn--primary h-auto min-h-10 w-full justify-center py-2 text-center text-xs leading-snug whitespace-normal"
+                  data-testid="padding-batch-zip-btn"
+                >
+                  <FolderArchive className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {batchExporting && batchProgress
+                      ? `Encoding ${batchProgress.current} / ${batchProgress.total}…`
+                      : `Download All ${queue.length} Photos (.zip)`}
+                  </span>
+                </Button>
+              )}
+              {showBatch && canvasTarget === "expand" && (
+                <p className="text-xs text-muted-foreground" data-testid="padding-batch-auto-hint">
+                  Batch ZIP requires a locked aspect ratio (4:5, 3:4, 1:1, or 16:9). Single Download
+                  still works.
+                </p>
+              )}
+              <p
+                aria-live="polite"
+                className="text-xs text-muted-foreground"
+                data-testid="padding-batch-status"
+              >
+                {batchStatus}
+              </p>
+              {batchError && (
+                <p
+                  role="alert"
+                  className="text-xs font-medium text-destructive"
+                  data-testid="padding-batch-error"
+                >
+                  {batchError}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

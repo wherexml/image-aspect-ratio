@@ -64,6 +64,19 @@ The new keys ship with `ANALYTICS_UI_VER = "20261129c"`.
 
 The debounced background size probe sends no events. Explicit JPG and PNG downloads keep `imageExport("jpg")` and `imageExport("png")`. The auto-loaded demo sample sends no `tool_complete`. Encoded sizes, JPEG quality steps, focal positions and filenames are never sent.
 
+### Add padding batch keys (`add_padding`)
+
+`preset_select` `preset` values sent by `/add-padding-to-image` (`calculation_mode: frame`) for batch matting form a bounded set. No event names, parameters, GA4 dimensions or `ANALYTICS_UI_VER` changes were made; `src/lib/tool-analytics.ts` is unchanged.
+
+| Key | When |
+| --- | --- |
+| `batch_add` | The first time a set of 2 or more photos becomes the batch queue (picker or drop). At most once per mounted editor. |
+| `batch_zip_2_5`, `batch_zip_6_10`, `batch_zip_11_20` | A batch ZIP with 2–5, 6–10 or 11–20 photos was downloaded. Aborted (Clear, Remove, new files, unmount) or failed exports send nothing. |
+
+- `imageExport` local signature `zip:batch:{format}` (`zip:batch:png` or `zip:batch:jpeg`) follows a successful batch ZIP. Like single-photo `imageExport("png")` / `imageExport("jpeg")`, `useToolTracking` deduplicates identical local signatures per mounted editor (at most one `image_export` per format per mount), while `preset_select` fires for every completed batch ZIP.
+- `imageRead` fires once per newly added set (for the first new photo shown) and for single-photo reads as before. Thumbnail switches and neighbor selection after Remove never call `imageRead`, so they never produce `tool_complete`.
+- Photo counts beyond the bucket, filenames, dimensions and skip reasons are never sent.
+
 ## Developer checks
 
 Add `?analytics_test=1` to a tool URL. QA mode uses `qa_tool_complete` and `qa_result_copy`, with `debug_mode: true` and `test_traffic: internal`. QA events are not key events. A session-storage flag preserves this mode across navigation within the same tab. Use `?analytics_test=0` to explicitly turn it off. No permanent GA4 data filter was enabled.
