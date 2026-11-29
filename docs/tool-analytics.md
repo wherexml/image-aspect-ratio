@@ -53,6 +53,17 @@ The new keys ship with `ANALYTICS_UI_VER = "20261129c"`.
 
 `imageExport` local signatures (in-memory deduplication only, never transmitted) are `format:WxH` for a single download, unchanged and without quality, and `zip:<n>:<format>` (for example `zip:6:webp`) for a social pack. Each distinct signature produces at most one `tool_complete` with `task_type: image_export` per mounted tool. Quality values, encoded byte sizes, filenames and dimensions are not sent.
 
+### OG safe zone keys (`og_safe_zone`)
+
+`preset_select` `preset` values sent by `/og-image-safe-zone` (`calculation_mode: frame`) form a bounded set. No event names, parameters or GA4 dimensions were added, and `src/lib/tool-analytics.ts` is unchanged.
+
+| Key | When |
+| --- | --- |
+| `focal_pan` | The first Fill focal-point move (drag end or arrow key) for each loaded image. Later moves on the same image send nothing; loading or replacing an image re-arms it. |
+| `focal_reset` | The Reset focal point button is clicked. |
+
+The debounced background size probe sends no events. Explicit JPG and PNG downloads keep `imageExport("jpg")` and `imageExport("png")`. The auto-loaded demo sample sends no `tool_complete`. Encoded sizes, JPEG quality steps, focal positions and filenames are never sent.
+
 ## Developer checks
 
 Add `?analytics_test=1` to a tool URL. QA mode uses `qa_tool_complete` and `qa_result_copy`, with `debug_mode: true` and `test_traffic: internal`. QA events are not key events. A session-storage flag preserves this mode across navigation within the same tab. Use `?analytics_test=0` to explicitly turn it off. No permanent GA4 data filter was enabled.
