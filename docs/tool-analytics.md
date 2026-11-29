@@ -49,7 +49,7 @@ Only these categorical parameters are sent. Input dimensions, ratios, image byte
 | `dci-4k`, `1.85:1`, `3:2` | New source format presets: DCI 4K 4096 × 2160 (256:135), flat 1998 × 1080 (37:20) and open gate 6000 × 4000 (3:2). |
 | `res_<long edge>` (`res_1280`, `res_1920`, `res_2560`, `res_3840`) | A resolution shortcut is clicked (unchanged). |
 
-The new keys are sent from the next deployed build; `ANALYTICS_UI_VER` is bumped at release, not in this source change.
+The new keys ship with `ANALYTICS_UI_VER = "20261129c"`.
 
 `imageExport` local signatures (in-memory deduplication only, never transmitted) are `format:WxH` for a single download, unchanged and without quality, and `zip:<n>:<format>` (for example `zip:6:webp`) for a social pack. Each distinct signature produces at most one `tool_complete` with `task_type: image_export` per mounted tool. Quality values, encoded byte sizes, filenames and dimensions are not sent.
 
