@@ -1,6 +1,8 @@
 "use client";
 
 import { Button } from "@ui-sdk/react/button";
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import {
   ColorPicker,
   ColorPickerArea,
@@ -39,7 +41,7 @@ import {
   SliderThumb,
   SliderTrack,
 } from "@ui-sdk/react/slider";
-import { Check, Copy, Download, ImagePlus, Minus, Plus, RefreshCw, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, ImagePlus, Minus, Plus, RefreshCw, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -64,16 +66,24 @@ import {
 import { frac, parsePositive, roundFrac, simplifyRatio } from "@/lib/ratio";
 import { loadSamplePhotoFile } from "@/lib/sample-photo";
 import {
+  SOCIAL_PACK_DEFAULT_IDS,
+  SOCIAL_PACK_PRESETS,
+  exportSocialPackZip,
+  formatByteSize,
+  socialPackLayout,
+  type SocialPackPresetId,
+} from "@/lib/social-pack";
+import {
   EDGE_DEFAULT,
   EDGE_MAX,
   EDGE_MIN,
-  FORMAT_MIME,
+  FRAME_FORMAT_MIME,
   INPUT_MAX_BYTES,
   INPUT_MAX_PIXELS,
   frameFilename,
   parseEdge,
+  type FrameFormat,
   type FrameLayout,
-  type SquareFormat,
 } from "@/lib/square";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { copyPngBlobSafe, useImageCopySupported } from "@/lib/v2-clipboard";
@@ -90,25 +100,34 @@ type LoadedImage = {
 type RatioOption = {
   id: string;
   label: string;
+  /** Compact use case shown under the ratio. */
+  scenario: string;
   w: number;
   h: number;
   defaultWidth: number;
+  /** Widths whose height is an exact whole pixel at this ratio (verified in social-pack.test.ts). */
+  widthChips: readonly number[];
   suffix: string;
 };
 
-const V2_RATIO_PRESETS: readonly RatioOption[] = [
-  { id: "1:1", label: "1:1", w: 1, h: 1, defaultWidth: 1080, suffix: "1x1" },
-  { id: "4:5", label: "4:5", w: 4, h: 5, defaultWidth: 1080, suffix: "4x5" },
-  { id: "3:4", label: "3:4", w: 3, h: 4, defaultWidth: 1080, suffix: "3x4" },
-  { id: "9:16", label: "9:16", w: 9, h: 16, defaultWidth: 1080, suffix: "9x16" },
-  { id: "16:9", label: "16:9", w: 16, h: 9, defaultWidth: 1920, suffix: "16x9" },
-  { id: "4:3", label: "4:3", w: 4, h: 3, defaultWidth: 1600, suffix: "4x3" },
-  { id: "3:2", label: "3:2", w: 3, h: 2, defaultWidth: 1800, suffix: "3x2" },
-  { id: "21:9", label: "21:9", w: 21, h: 9, defaultWidth: 2520, suffix: "21x9" },
-  { id: "custom", label: "Custom", w: 16, h: 10, defaultWidth: 1920, suffix: "custom" },
+export const V2_RATIO_PRESETS: readonly RatioOption[] = [
+  { id: "1:1", label: "1:1", scenario: "IG Square", w: 1, h: 1, defaultWidth: 1080, widthChips: [512, 1080, 1440, 2048], suffix: "1x1" },
+  { id: "4:5", label: "4:5", scenario: "IG Portrait", w: 4, h: 5, defaultWidth: 1080, widthChips: [800, 1080, 1440, 2160], suffix: "4x5" },
+  { id: "3:4", label: "3:4", scenario: "IG Grid", w: 3, h: 4, defaultWidth: 1080, widthChips: [900, 1080, 1500, 2160], suffix: "3x4" },
+  { id: "9:16", label: "9:16", scenario: "Reels / Story", w: 9, h: 16, defaultWidth: 1080, widthChips: [720, 1080, 1440, 2160], suffix: "9x16" },
+  { id: "16:9", label: "16:9", scenario: "YouTube / HD", w: 16, h: 9, defaultWidth: 1920, widthChips: [1280, 1920, 2560, 3840], suffix: "16x9" },
+  { id: "4:3", label: "4:3", scenario: "Slides / iPad", w: 4, h: 3, defaultWidth: 1600, widthChips: [1024, 1600, 2048, 2800], suffix: "4x3" },
+  { id: "3:2", label: "3:2", scenario: "Photo / 3:2", w: 3, h: 2, defaultWidth: 1800, widthChips: [1200, 1800, 2400, 3000], suffix: "3x2" },
+  { id: "21:9", label: "21:9", scenario: "Cinema / Wide", w: 21, h: 9, defaultWidth: 2520, widthChips: [1680, 2520, 3360, 3780], suffix: "21x9" },
+  { id: "custom", label: "Custom", scenario: "Any W : H", w: 16, h: 10, defaultWidth: 1920, widthChips: [], suffix: "custom" },
 ];
 
 const SQUARE_SIZE_PRESETS = ["512", "1080", "1440", "2048"] as const;
+
+const QUALITY_DEFAULT = 92;
+const SIZE_PROBE_DEBOUNCE_MS = 280;
+
+type SizeReadout = { status: "idle" | "measuring" | "ready"; bytes: number | null; key: string };
 
 type BackdropMode =
   | "solid-white"
@@ -141,13 +160,14 @@ function drawFramedScene(
   backdropMode: BackdropMode,
   solidColor: string,
   scale: number,
-  options: { previewCheckerboard: boolean; exportFormat?: SquareFormat },
+  options: { previewCheckerboard: boolean; exportFormat?: FrameFormat },
 ) {
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, outW, outH);
 
   if (backdropMode === "transparent") {
+    // Only JPG lacks alpha; PNG and WebP exports keep transparent margins.
     if (options.exportFormat === "jpeg") {
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, outW, outH);
@@ -193,7 +213,8 @@ function encodeFramedBlob(
   outH: number,
   backdropMode: BackdropMode,
   solidColor: string,
-  format: SquareFormat,
+  format: FrameFormat,
+  quality: number = QUALITY_DEFAULT,
 ): Promise<Blob> {
   return new Promise((resolve, reject) => {
     try {
@@ -206,7 +227,9 @@ function encodeFramedBlob(
         previewCheckerboard: false,
         exportFormat: format,
       });
-      const mime = FORMAT_MIME[format];
+      const mime = FRAME_FORMAT_MIME[format];
+      const q = Math.min(100, Math.max(10, Math.round(Number.isFinite(quality) ? quality : QUALITY_DEFAULT)));
+      // Browsers fall back to PNG for unsupported types; a mismatched blob is treated as failure.
       canvas.toBlob(
         blob => {
           canvas.width = 0;
@@ -215,7 +238,7 @@ function encodeFramedBlob(
           else reject(new Error("encode"));
         },
         mime,
-        format === "jpeg" ? 0.92 : undefined,
+        format === "png" ? undefined : q / 100,
       );
     } catch (err) {
       reject(err);
@@ -264,8 +287,17 @@ export function StudioFrameEditorV2({
 
   const [backdropMode, setBackdropMode] = useState<BackdropMode>(initialBackdropMode);
   const [customColor, setCustomColor] = useState("#DBEAFE");
-  const [format, setFormat] = useState<SquareFormat>("png");
+  const [format, setFormat] = useState<FrameFormat>("png");
+  const [quality, setQuality] = useState(QUALITY_DEFAULT);
+  // SSR and first client render agree on false; the effect below enables WebP only after a real encode.
+  const [webpSupported, setWebpSupported] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [packOpen, setPackOpen] = useState(false);
+  const [selectedPackIds, setSelectedPackIds] = useState<SocialPackPresetId[]>(() => [...SOCIAL_PACK_DEFAULT_IDS]);
+  const [packExporting, setPackExporting] = useState(false);
+  const [packProgress, setPackProgress] = useState<{ done: number; total: number } | null>(null);
+  const [sizeReadout, setSizeReadout] = useState<SizeReadout>({ status: "idle", bytes: null, key: "" });
+  const busy = exporting || packExporting;
   const [copied, setCopied] = useState(false);
   const imageCopySupported = useImageCopySupported();
   const [exportError, setExportError] = useState("");
@@ -278,6 +310,12 @@ export function StudioFrameEditorV2({
   const [workspaceWidth, setWorkspaceWidth] = useState(640);
   const [viewportHeight, setViewportHeight] = useState(860);
   const generationRef = useRef(0);
+  const sizeProbeSeqRef = useRef(0);
+  const encodeLockRef = useRef<Promise<unknown> | null>(null);
+  const exportPriorityRef = useRef(0);
+  const exportJobRef = useRef(0);
+  const copyTimerRef = useRef<number | null>(null);
+  const abortListenersRef = useRef(new Set<() => void>());
   const urlsRef = useRef(new Set<string>());
   const dragRef = useRef<{
     id: number;
@@ -373,6 +411,144 @@ export function StudioFrameEditorV2({
   );
 
   useEffect(() => {
+    let cancelled = false;
+    const detect = () => {
+      try {
+        const probe = document.createElement("canvas");
+        probe.width = 2;
+        probe.height = 2;
+        const ctx = probe.getContext("2d");
+        if (!ctx) return;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, 1, 1);
+        probe.toBlob(
+          blob => {
+            if (!cancelled) setWebpSupported(Boolean(blob && blob.size > 0 && blob.type === "image/webp"));
+          },
+          "image/webp",
+          0.92,
+        );
+      } catch {
+        // No canvas encoder (e.g. a DOM shim): WebP simply stays hidden.
+      }
+    };
+    detect();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const notifyAbortListeners = useCallback(() => {
+    abortListenersRef.current.forEach(fn => {
+      try {
+        fn();
+      } catch {
+        // Ignore individual listener failures during cancellation.
+      }
+    });
+    abortListenersRef.current.clear();
+  }, []);
+
+  // Serialize canvas encodes across size probes and explicit exports so two encodes never run concurrently.
+  // Explicit user exports always take priority over queued size probes.
+  const runLockedEncode = useCallback(
+    async <T,>(fn: () => Promise<T>, priority: "probe" | "export", isCancelled: () => boolean): Promise<T | null> => {
+      if (priority === "export") exportPriorityRef.current++;
+      try {
+        while (encodeLockRef.current) {
+          try {
+            await encodeLockRef.current;
+          } catch {
+            // The previous encode's caller handles its own error.
+          }
+          if (isCancelled() || (priority === "probe" && exportPriorityRef.current > 0)) return null;
+        }
+        if (isCancelled() || (priority === "probe" && exportPriorityRef.current > 0)) return null;
+        const job = fn();
+        encodeLockRef.current = job;
+        try {
+          return await job;
+        } finally {
+          if (encodeLockRef.current === job) encodeLockRef.current = null;
+        }
+      } finally {
+        if (priority === "export") exportPriorityRef.current = Math.max(0, exportPriorityRef.current - 1);
+      }
+    },
+    [],
+  );
+
+  // Real encoded size of the current single-download settings, measured after a short debounce.
+  // The key ties a result to the exact inputs it measured, so a stale size is never displayed.
+  const outW = outputSize?.width;
+  const outH = outputSize?.height;
+  const sizeProbeKey =
+    loaded && outW !== undefined && outH !== undefined
+      ? [loaded.url, outW, outH, placed.zoom, placed.cx, placed.cy, backdropMode, activeSolidColor, format, quality].join("|")
+      : "";
+  useEffect(() => {
+    const seq = ++sizeProbeSeqRef.current;
+    if (!loaded || outW === undefined || outH === undefined || busy || reading) {
+      setSizeReadout({ status: "idle", bytes: null, key: "" });
+      return undefined;
+    }
+    const key = sizeProbeKey;
+    const gen = generationRef.current;
+    const stale = () => seq !== sizeProbeSeqRef.current || gen !== generationRef.current;
+    setSizeReadout({ status: "measuring", bytes: null, key });
+    const probePlacement = { zoom: placed.zoom, cx: placed.cx, cy: placed.cy };
+    const timer = window.setTimeout(() => {
+      const run = async () => {
+        if (stale()) return;
+        const probeLayout = placementLayout(
+          loaded.width,
+          loaded.height,
+          outW,
+          outH,
+          clampPlacement(loaded.width, loaded.height, outW, outH, probePlacement),
+        );
+        try {
+          const blob = await runLockedEncode(
+            () => encodeFramedBlob(loaded.img, probeLayout, outW, outH, backdropMode, activeSolidColor, format, quality),
+            "probe",
+            stale,
+          );
+          if (blob && !stale()) setSizeReadout({ status: "ready", bytes: blob.size, key });
+        } catch {
+          // Measurement is optional: fail silently without touching exportError.
+          if (!stale()) setSizeReadout({ status: "idle", bytes: null, key });
+        }
+      };
+      void run();
+    }, SIZE_PROBE_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [
+    sizeProbeKey,
+    busy,
+    reading,
+    loaded,
+    outW,
+    outH,
+    placed.zoom,
+    placed.cx,
+    placed.cy,
+    backdropMode,
+    activeSolidColor,
+    format,
+    quality,
+    runLockedEncode,
+  ]);
+
+  const sizeReadoutFresh = sizeReadout.key === sizeProbeKey;
+  const showEncodedSize = !busy && !reading && sizeReadoutFresh && sizeReadout.status === "ready" && sizeReadout.bytes !== null;
+  const showEncodedMeasuring =
+    !busy &&
+    !reading &&
+    !showEncodedSize &&
+    sizeProbeKey !== "" &&
+    (sizeReadout.status === "measuring" || !sizeReadoutFresh);
+
+  useEffect(() => {
     const node = workspaceRef.current;
     if (!node || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(entries => {
@@ -396,25 +572,33 @@ export function StudioFrameEditorV2({
   useEffect(
     () => () => {
       generationRef.current++;
+      notifyAbortListeners();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
       urlsRef.current.forEach(url => URL.revokeObjectURL(url));
       urlsRef.current.clear();
     },
-    [],
+    [notifyAbortListeners],
   );
 
   const readFile = useCallback(
     async (file?: File | null) => {
       if (!file) return;
       const id = ++generationRef.current;
+      notifyAbortListeners();
       dragRef.current = null;
       setInputError("");
       setExportError("");
       if (!isCandidateType(file.type)) {
+        setReading(false);
         setInputError(ERR_READ);
         fileController.clear();
         return;
       }
       if (file.size > INPUT_MAX_BYTES) {
+        setReading(false);
         setInputError(ERR_BYTES);
         fileController.clear();
         return;
@@ -461,7 +645,7 @@ export function StudioFrameEditorV2({
         if (id === generationRef.current) setReading(false);
       }
     },
-    [fileController],
+    [fileController, notifyAbortListeners],
   );
 
   useEffect(() => {
@@ -471,8 +655,10 @@ export function StudioFrameEditorV2({
 
   const clearImage = useCallback(() => {
     generationRef.current++;
+    notifyAbortListeners();
     dragRef.current = null;
     fileController.clear();
+    setReading(false);
     setLoaded(prev => {
       if (prev) {
         URL.revokeObjectURL(prev.url);
@@ -484,7 +670,7 @@ export function StudioFrameEditorV2({
     setExportError("");
     setPlacement(FIT);
     setLastPreset("fit");
-  }, [fileController]);
+  }, [fileController, notifyAbortListeners]);
 
   const handleReject = useCallback((rejected: FileRejection[]) => {
     const first = rejected[0];
@@ -539,17 +725,17 @@ export function StudioFrameEditorV2({
     activeSolidColor,
   ]);
 
-  const editable = Boolean(loaded) && !exporting;
+  const editable = Boolean(loaded) && !busy;
 
   const updatePlacement = useCallback(
     (updater: (curr: Placement, w: number, h: number) => Placement) => {
-      if (!loaded || exporting) return;
+      if (!loaded || busy) return;
       const { width: w, height: h } = loaded;
       setPlacement(curr =>
         updater(clampPlacement(w, h, previewSize.width, previewSize.height, curr), w, h),
       );
     },
-    [loaded, exporting, previewSize.width, previewSize.height],
+    [loaded, busy, previewSize.width, previewSize.height],
   );
 
   const applyFit = useCallback(() => {
@@ -612,7 +798,7 @@ export function StudioFrameEditorV2({
       // Non-passive listener intercepts Ctrl/Cmd+wheel zoom without zooming the browser page.
       if (event.defaultPrevented || (!event.metaKey && !event.ctrlKey) || !loaded) return;
       event.preventDefault();
-      if (exporting || dragRef.current || !Number.isFinite(event.deltaY)) return;
+      if (busy || dragRef.current || !Number.isFinite(event.deltaY)) return;
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1;
@@ -624,7 +810,7 @@ export function StudioFrameEditorV2({
     };
     node.addEventListener("wheel", onWheel, { passive: false });
     return () => node.removeEventListener("wheel", onWheel);
-  }, [loaded, exporting, zoomBy]);
+  }, [loaded, busy, zoomBy]);
 
   const onCanvasKeyDown = (event: ReactKeyboardEvent<HTMLCanvasElement>) => {
     if (!loaded || event.altKey) return;
@@ -664,7 +850,7 @@ export function StudioFrameEditorV2({
 
   const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const start = dragRef.current;
-    if (!start || start.id !== event.pointerId || !loaded || exporting) return;
+    if (!start || start.id !== event.pointerId || !loaded || busy) return;
     const perCss = previewSize.width / start.cssW;
     setPlacement(
       movePlacement(
@@ -695,74 +881,199 @@ export function StudioFrameEditorV2({
   };
 
   const handleDownload = async () => {
-    if (!loaded || !outputSize || exporting) return;
+    if (!loaded || !outputSize || busy || reading) return;
     const id = generationRef.current;
+    const jobId = ++exportJobRef.current;
     const { width, height } = outputSize;
     const suffix = activeRatio?.suffix ?? "frame";
+    const activeFormat = format;
+    const activeQuality = quality;
+    const activeBackdrop = backdropMode;
+    const solid = activeSolidColor;
+    const snapLoaded = loaded;
     dragRef.current = null;
     setExporting(true);
     setExportError("");
     try {
-      const exportLayout = placementLayout(loaded.width, loaded.height, width, height, placement);
-      const blob = await encodeFramedBlob(
-        loaded.img,
-        exportLayout,
-        width,
-        height,
-        backdropMode,
-        activeSolidColor,
-        format,
+      // Clamp against the export frame exactly as the preview does, so the file matches what is shown.
+      const exportPlacement = clampPlacement(snapLoaded.width, snapLoaded.height, width, height, placement);
+      const exportLayout = placementLayout(snapLoaded.width, snapLoaded.height, width, height, exportPlacement);
+      const blob = await runLockedEncode(
+        () =>
+          encodeFramedBlob(
+            snapLoaded.img,
+            exportLayout,
+            width,
+            height,
+            activeBackdrop,
+            solid,
+            activeFormat,
+            activeQuality,
+          ),
+        "export",
+        () => id !== generationRef.current,
       );
-      if (id !== generationRef.current) return;
+      if (!blob || id !== generationRef.current) return;
       const dlUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = dlUrl;
-      link.download = frameFilename(loaded.name, format, suffix);
+      link.download = frameFilename(snapLoaded.name, activeFormat, suffix);
       link.rel = "noopener";
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(dlUrl), 10_000);
-      trackingRef.current.imageExport(`${format}:${width}x${height}`);
+      trackingRef.current.imageExport(`${activeFormat}:${width}x${height}`);
     } catch {
       if (id === generationRef.current) setExportError(ERR_DOWNLOAD);
     } finally {
-      setExporting(false);
+      if (exportJobRef.current === jobId) setExporting(false);
     }
   };
 
   const handleCopy = async () => {
-    if (!loaded || !outputSize || exporting || !imageCopySupported) return;
+    if (!loaded || !outputSize || busy || reading || !imageCopySupported) return;
+    const id = generationRef.current;
+    const jobId = ++exportJobRef.current;
     const { width, height } = outputSize;
+    const activeBackdrop = backdropMode;
+    const solid = activeSolidColor;
+    const snapLoaded = loaded;
     dragRef.current = null;
     setExporting(true);
     setExportError("");
     try {
-      const exportLayout = placementLayout(loaded.width, loaded.height, width, height, placement);
-      const res = await copyPngBlobSafe(() =>
-        encodeFramedBlob(
-          loaded.img,
-          exportLayout,
-          width,
-          height,
-          backdropMode,
-          activeSolidColor,
-          "png",
-        ),
-      );
+      const exportPlacement = clampPlacement(snapLoaded.width, snapLoaded.height, width, height, placement);
+      const exportLayout = placementLayout(snapLoaded.width, snapLoaded.height, width, height, exportPlacement);
+      const res = await copyPngBlobSafe(() => {
+        let cleanupAbort: (() => void) | undefined;
+        const abortPromise = new Promise<never>((_, reject) => {
+          if (id !== generationRef.current) {
+            reject(new Error("cancelled"));
+            return;
+          }
+          const onAbort = () => reject(new Error("cancelled"));
+          abortListenersRef.current.add(onAbort);
+          cleanupAbort = () => abortListenersRef.current.delete(onAbort);
+        });
+        const encodePromise = runLockedEncode(
+          () => encodeFramedBlob(snapLoaded.img, exportLayout, width, height, activeBackdrop, solid, "png"),
+          "export",
+          () => id !== generationRef.current,
+        ).then(blob => {
+          if (!blob || id !== generationRef.current) throw new Error("cancelled");
+          return blob;
+        });
+        // Prevent unhandled rejections if abortPromise wins the race before encodePromise settles.
+        encodePromise.catch(() => {});
+        return Promise.race([encodePromise, abortPromise]).finally(() => {
+          cleanupAbort?.();
+        });
+      });
+      if (id !== generationRef.current) return;
       if (res.ok) {
         trackingRef.current.copy(`png:${width}x${height}`);
         setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopied(false);
+        }, 1800);
       } else {
         setExportError(res.message);
       }
     } catch {
-      setExportError("Could not copy image to clipboard. Use Download image instead.");
+      if (id === generationRef.current) {
+        setExportError("Could not copy image to clipboard. Use Download image instead.");
+      }
     } finally {
-      setExporting(false);
+      if (exportJobRef.current === jobId) setExporting(false);
     }
   };
+
+  const togglePackId = (id: SocialPackPresetId, checked: boolean) => {
+    setSelectedPackIds(prev => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      // Keep canonical preset order regardless of click order.
+      return SOCIAL_PACK_PRESETS.filter(p => next.has(p.id)).map(p => p.id);
+    });
+    setExportError("");
+  };
+
+  const handlePackDownload = async () => {
+    if (!loaded || selectedPackIds.length === 0 || busy || reading) return;
+    const id = generationRef.current;
+    const jobId = ++exportJobRef.current;
+    // Current framing preset (or the last explicit one after a custom pan/zoom), applied centered to every size.
+    const framingMode: "fit" | "fill" =
+      activeFramingValue === "fill" ? "fill" : activeFramingValue === "fit" ? "fit" : lastPreset;
+    const activeFormat = format;
+    const activeQuality = quality;
+    const activeBackdrop = backdropMode;
+    const solid = activeSolidColor;
+    const snapLoaded = loaded;
+    const selectedIds = [...selectedPackIds];
+    dragRef.current = null;
+    setPackExporting(true);
+    setPackProgress({ done: 0, total: selectedIds.length });
+    setExportError("");
+    try {
+      const res = await exportSocialPackZip({
+        selectedIds,
+        sourceName: snapLoaded.name,
+        format: activeFormat,
+        isAborted: () => id !== generationRef.current,
+        encodePreset: async preset => {
+          const presetLayout = socialPackLayout(snapLoaded.width, snapLoaded.height, preset, framingMode);
+          const blob = await runLockedEncode(
+            () =>
+              encodeFramedBlob(
+                snapLoaded.img,
+                presetLayout,
+                preset.width,
+                preset.height,
+                activeBackdrop,
+                solid,
+                activeFormat,
+                activeQuality,
+              ),
+            "export",
+            () => id !== generationRef.current,
+          );
+          if (!blob) throw new Error("cancelled");
+          if (id === generationRef.current && exportJobRef.current === jobId) {
+            setPackProgress(prev => (prev ? { ...prev, done: prev.done + 1 } : null));
+          }
+          return blob;
+        },
+      });
+      // Replaced or removed mid-export: discard silently, no download and no error.
+      if (!res || id !== generationRef.current) return;
+      const dlUrl = URL.createObjectURL(res.blob);
+      const link = document.createElement("a");
+      link.href = dlUrl;
+      link.download = res.filename;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(dlUrl), 10_000);
+      trackingRef.current.preset(`pack_zip_${res.count}`);
+      trackingRef.current.imageExport(`zip:${res.count}:${activeFormat}`);
+    } catch {
+      if (id === generationRef.current) setExportError(ERR_DOWNLOAD);
+    } finally {
+      if (exportJobRef.current === jobId) {
+        setPackExporting(false);
+        setPackProgress(null);
+      }
+    }
+  };
+
+  const activeWidthChips: readonly number[] =
+    mode === "ratio" ? (V2_RATIO_PRESETS.find(r => r.id === ratioId)?.widthChips ?? []) : [];
 
   const zoomSliderSpan = Math.max(0.001, Math.log(Math.max(bounds.max, bounds.min + 0.001)) - Math.log(bounds.min));
   const zoomNormalized = loaded
@@ -802,9 +1113,9 @@ export function StudioFrameEditorV2({
                 <span className="truncate text-sm font-semibold text-foreground">{loaded.name}</span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                {/* Replace and Remove stay enabled during export: they bump the generation and abort it. */}
                 <FileInputTrigger
                   className="v2-btn v2-btn--outline v2-btn--sm"
-                  disabled={exporting}
                   data-testid="v2-replace-image"
                 >
                   <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
@@ -812,7 +1123,6 @@ export function StudioFrameEditorV2({
                 </FileInputTrigger>
                 <Button
                   onClick={clearImage}
-                  disabled={exporting}
                   className="v2-btn v2-btn--ghost v2-btn--sm"
                   data-testid="v2-remove-image"
                 >
@@ -905,18 +1215,19 @@ export function StudioFrameEditorV2({
                 <RadioGroup
                   aria-labelledby="v2-ratio-lbl"
                   value={ratioId}
-                  disabled={exporting}
+                  disabled={busy}
                   onValueChange={handleSelectRatio}
-                  className="grid grid-cols-4 gap-1.5"
+                  className="grid grid-cols-3 gap-1.5"
                 >
                   {V2_RATIO_PRESETS.map(r => (
                     <Radio
                       key={r.id}
                       value={r.id}
-                      className="v2-pill-radio num"
+                      className="v2-preset-card"
                       data-testid={`v2-ratio-${r.id}`}
                     >
-                      {r.label}
+                      <span className="num text-xs font-bold text-foreground">{r.label}</span>
+                      <span className="w-full truncate text-[11px] leading-tight">{r.scenario}</span>
                     </Radio>
                   ))}
                 </RadioGroup>
@@ -929,7 +1240,7 @@ export function StudioFrameEditorV2({
                         <Input
                           inputMode="decimal"
                           value={customRatioW}
-                          disabled={exporting}
+                          disabled={busy}
                           onValueChange={setCustomRatioW}
                           className="v2-input num"
                           data-testid="v2-custom-ratio-w"
@@ -945,7 +1256,7 @@ export function StudioFrameEditorV2({
                         <Input
                           inputMode="decimal"
                           value={customRatioH}
-                          disabled={exporting}
+                          disabled={busy}
                           onValueChange={setCustomRatioH}
                           className="v2-input num"
                           data-testid="v2-custom-ratio-h"
@@ -1020,7 +1331,7 @@ export function StudioFrameEditorV2({
                   <SliderControl>
                     <SliderTrack>
                       <SliderIndicator />
-                      <SliderThumb />
+                      <SliderThumb aria-label="Zoom level" />
                     </SliderTrack>
                   </SliderControl>
                 </Slider>
@@ -1046,7 +1357,7 @@ export function StudioFrameEditorV2({
                     inputMode="numeric"
                     autoComplete="off"
                     spellCheck={false}
-                    disabled={exporting}
+                    disabled={busy}
                     value={widthText}
                     aria-invalid={!sizeCalc.ok}
                     onValueChange={val => {
@@ -1061,6 +1372,28 @@ export function StudioFrameEditorV2({
                   </span>
                 </div>
               </Field>
+
+              {mode === "ratio" && activeWidthChips.length > 0 && (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {activeWidthChips.map(px => (
+                    <Button
+                      key={px}
+                      aria-label={`${px} px wide`}
+                      disabled={busy}
+                      data-active={widthText.trim() === String(px) ? "" : undefined}
+                      onClick={() => {
+                        setWidthText(String(px));
+                        setExportError("");
+                        trackingRef.current.preset(`px_${px}`);
+                      }}
+                      className="v2-chip-btn num"
+                      data-testid={`v2-width-chip-${px}`}
+                    >
+                      {px}
+                    </Button>
+                  ))}
+                </div>
+              )}
 
               {mode === "square" && (
                 <div className="grid grid-cols-4 gap-1.5">
@@ -1094,6 +1427,17 @@ export function StudioFrameEditorV2({
                   <span className="num font-semibold text-foreground">
                     {sizeCalc.width} × {sizeCalc.height} px
                     {!sizeCalc.exact ? " · rounded" : ""}
+                    {loaded && showEncodedSize && sizeReadout.bytes !== null && (
+                      <span className="num text-muted-foreground" data-testid="v2-encoded-size">
+                        {" · "}
+                        {formatByteSize(sizeReadout.bytes)}
+                      </span>
+                    )}
+                    {loaded && showEncodedMeasuring && (
+                      <span className="text-muted-foreground" data-testid="v2-encoded-size-measuring">
+                        {" · …"}
+                      </span>
+                    )}
                   </span>
                 </div>
               ) : (
@@ -1160,7 +1504,7 @@ export function StudioFrameEditorV2({
               <RadioGroup
                 aria-labelledby="v2-bg-lbl"
                 value={backdropMode}
-                disabled={exporting}
+                disabled={busy}
                 onValueChange={val => {
                   if (val) setBackdropMode(val as BackdropMode);
                 }}
@@ -1187,7 +1531,7 @@ export function StudioFrameEditorV2({
                 />
                 <Radio
                   value="transparent"
-                  aria-label="Transparent PNG"
+                  aria-label="Transparent background"
                   className="v2-swatch"
                   style={{
                     background: "repeating-conic-gradient(#a1a1aa 0% 25%, #ffffff 0% 50%) 50% / 7px 7px",
@@ -1209,9 +1553,9 @@ export function StudioFrameEditorV2({
               <SegmentedControl
                 aria-label="Format"
                 value={format}
-                disabled={exporting}
+                disabled={busy}
                 onValueChange={val => {
-                  if (val === "png" || val === "jpeg") {
+                  if (val === "png" || val === "jpeg" || (val === "webp" && webpSupported)) {
                     setFormat(val);
                     setExportError("");
                   }
@@ -1234,6 +1578,15 @@ export function StudioFrameEditorV2({
                 >
                   JPG
                 </SegmentedControlItem>
+                {webpSupported && (
+                  <SegmentedControlItem
+                    value="webp"
+                    className="v2-seg-item"
+                    data-testid="v2-format-webp"
+                  >
+                    WebP
+                  </SegmentedControlItem>
+                )}
               </SegmentedControl>
 
               {format === "jpeg" && backdropMode === "transparent" && (
@@ -1244,11 +1597,39 @@ export function StudioFrameEditorV2({
                   JPG has no transparency — empty margin exports as solid white.
                 </p>
               )}
+
+              {(format === "jpeg" || format === "webp") && (
+                <div className="space-y-1 pt-0.5" data-testid="v2-quality-row">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground">Quality</span>
+                    <output className="num text-xs font-medium text-muted-foreground" data-testid="v2-quality-value">
+                      {quality}%
+                    </output>
+                  </div>
+                  <Slider
+                    aria-label="Export quality"
+                    min={10}
+                    max={100}
+                    step={1}
+                    disabled={busy}
+                    value={quality}
+                    onValueChange={setQuality}
+                    className="v2-slider"
+                  >
+                    <SliderControl>
+                      <SliderTrack>
+                        <SliderIndicator />
+                        <SliderThumb aria-label="Export quality" />
+                      </SliderTrack>
+                    </SliderControl>
+                  </Slider>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2 pt-1">
               <Button
-                disabled={!loaded || !outputSize || exporting || reading}
+                disabled={!loaded || !outputSize || busy || reading}
                 focusableWhenDisabled
                 pendingAnnouncement="Encoding image"
                 onClick={() => handleDownload()}
@@ -1260,7 +1641,7 @@ export function StudioFrameEditorV2({
               </Button>
 
               <Button
-                disabled={!loaded || !outputSize || exporting || reading || !imageCopySupported}
+                disabled={!loaded || !outputSize || busy || reading || !imageCopySupported}
                 focusableWhenDisabled
                 onClick={() => handleCopy()}
                 className="v2-btn v2-btn--outline px-3"
@@ -1274,6 +1655,116 @@ export function StudioFrameEditorV2({
                 <span>{copied ? "Copied" : "Copy"}</span>
               </Button>
             </div>
+
+            {mode === "ratio" && (
+              <Collapsible
+                open={packOpen}
+                onOpenChange={open => {
+                  setPackOpen(open);
+                  if (open) trackingRef.current.preset("pack_open");
+                }}
+                className="rounded-lg border border-border"
+              >
+                <CollapsibleTrigger
+                  aria-label="Social pack ZIP"
+                  className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  data-testid="v2-pack-toggle"
+                >
+                  <span>Social pack (ZIP)</span>
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className="num rounded-full bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                      data-testid="v2-pack-count"
+                    >
+                      {selectedPackIds.length}/{SOCIAL_PACK_PRESETS.length}
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 text-muted-foreground transition-transform group-data-[open]:rotate-180"
+                    />
+                  </span>
+                </CollapsibleTrigger>
+                <CollapsiblePanel className="space-y-2 border-t border-border px-3 pb-3 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">Sizes</span>
+                    <span className="flex items-center gap-1">
+                      <Button
+                        aria-label="Select all pack sizes"
+                        disabled={busy || selectedPackIds.length === SOCIAL_PACK_PRESETS.length}
+                        onClick={() => {
+                          setSelectedPackIds([...SOCIAL_PACK_DEFAULT_IDS]);
+                          setExportError("");
+                        }}
+                        className="v2-btn v2-btn--ghost v2-btn--sm"
+                        data-testid="v2-pack-select-all"
+                      >
+                        Select all
+                      </Button>
+                      <Button
+                        aria-label="Clear pack sizes"
+                        disabled={busy || selectedPackIds.length === 0}
+                        onClick={() => {
+                          setSelectedPackIds([]);
+                          setExportError("");
+                        }}
+                        className="v2-btn v2-btn--ghost v2-btn--sm"
+                        data-testid="v2-pack-clear"
+                      >
+                        Clear
+                      </Button>
+                    </span>
+                  </div>
+
+                  <ul className="space-y-1">
+                    {SOCIAL_PACK_PRESETS.map(p => (
+                      <li key={p.id}>
+                        <label className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-xs hover:bg-secondary/50">
+                          <Checkbox
+                            checked={selectedPackIds.includes(p.id)}
+                            disabled={busy}
+                            onCheckedChange={checked => togglePackId(p.id, checked === true)}
+                            aria-label={`${p.label} ${p.width} by ${p.height} pixels`}
+                            className="inline-flex size-4 shrink-0 items-center justify-center rounded border border-border bg-background text-primary-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+                            data-testid={`v2-pack-check-${p.id}`}
+                          >
+                            <CheckboxIndicator>
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            </CheckboxIndicator>
+                          </Checkbox>
+                          <span className="min-w-0 flex-1 whitespace-nowrap font-medium text-foreground">
+                            {p.label}
+                          </span>
+                          <span className="num shrink-0 text-[11px] text-muted-foreground">{p.ratio}</span>
+                          <span className="num shrink-0 text-right text-[11px] text-muted-foreground">
+                            {p.width}×{p.height}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <p className="text-xs text-muted-foreground" data-testid="v2-pack-note">
+                    Uses centered Fit or Fill with current background, format, and quality. Custom pan and zoom
+                    apply to single download only.
+                  </p>
+
+                  <Button
+                    disabled={!loaded || selectedPackIds.length === 0 || busy || reading}
+                    focusableWhenDisabled
+                    onClick={() => handlePackDownload()}
+                    className="v2-btn v2-btn--outline w-full"
+                    data-testid="v2-pack-export-btn"
+                  >
+                    <Download aria-hidden="true" className="h-4 w-4" />
+                    <span>
+                      {packExporting && packProgress
+                        ? `Packing ${packProgress.done}/${packProgress.total}…`
+                        : `Download ZIP (${selectedPackIds.length} ${selectedPackIds.length === 1 ? "size" : "sizes"})`}
+                    </span>
+                  </Button>
+                </CollapsiblePanel>
+              </Collapsible>
+            )}
 
             {exportError && (
               <p role="alert" className="text-xs font-medium text-destructive">

@@ -17,6 +17,9 @@ import {
 } from "@/lib/screenshot-studio";
 import { SITE_PAGES, sitemapXml } from "@/lib/site";
 import { copyPngBlobSafe, copyTextSafe } from "@/lib/v2-clipboard";
+import { ERR_DOWNLOAD } from "@/lib/image-input";
+import { clampPlacement, fillPlacement, movePlacement, placementLayout } from "@/lib/placement";
+import { SOCIAL_PACK_PRESETS } from "@/lib/social-pack";
 import { routeTree } from "@/routeTree.gen";
 
 const ALL_V2_ROUTES = [
@@ -299,5 +302,541 @@ describe("V2 Suite (V1 workflow preserved, controls on right, @ui-sdk/react UI)"
       }
       document.execCommand = origExecCommand;
     }
+  });
+});
+
+type DrawCall = { canvas: HTMLCanvasElement; width: number; height: number; args: unknown[] };
+type BlobCall = { type: string; quality: unknown; width: number; height: number };
+type PendingBlob = { width: number; height: number; deliver: () => void };
+
+/**
+ * Stubs canvas drawing/encoding, object URLs, image decoding and anchor downloads for StudioFrameEditorV2.
+ * `webp: false` mimics browsers that silently fall back to PNG; `state.hold` queues encodes until `flush()`.
+ */
+function installFrameEditorStubs(options: { webp: boolean; width: number; height: number }) {
+  const state = { webp: options.webp, hold: false, srcW: options.width, srcH: options.height };
+  const drawCalls: DrawCall[] = [];
+  const blobCalls: BlobCall[] = [];
+  const pending: PendingBlob[] = [];
+  const downloads: string[] = [];
+  let urlSeq = 0;
+
+  const origGetContext = HTMLCanvasElement.prototype.getContext;
+  const origToBlob = HTMLCanvasElement.prototype.toBlob;
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+  const origDecode = HTMLImageElement.prototype.decode;
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    downloads.push(this.download);
+  });
+
+  HTMLCanvasElement.prototype.getContext = vi.fn(function (this: HTMLCanvasElement) {
+    return {
+      save: () => {},
+      restore: () => {},
+      setTransform: () => {},
+      clearRect: () => {},
+      fillRect: () => {},
+      drawImage: (...args: unknown[]) => {
+        drawCalls.push({ canvas: this, width: this.width, height: this.height, args });
+      },
+      fillStyle: "#000000",
+      filter: "none",
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: "low",
+    } as unknown as CanvasRenderingContext2D;
+  }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  HTMLCanvasElement.prototype.toBlob = function (
+    this: HTMLCanvasElement,
+    callback: BlobCallback,
+    type?: string,
+    quality?: number,
+  ) {
+    const requested = type ?? "image/png";
+    const actual = requested === "image/webp" && !state.webp ? "image/png" : requested;
+    const width = this.width;
+    const height = this.height;
+    blobCalls.push({ type: requested, quality, width, height });
+    const deliver = () => callback(new Blob([new Uint8Array(2048)], { type: actual }));
+    if (state.hold) pending.push({ width, height, deliver });
+    else setTimeout(deliver, 0);
+  };
+
+  URL.createObjectURL = vi.fn(() => `blob:frame-editor-${++urlSeq}`);
+  URL.revokeObjectURL = vi.fn();
+  HTMLImageElement.prototype.decode = vi.fn(function (this: HTMLImageElement) {
+    Object.defineProperty(this, "naturalWidth", { value: state.srcW, configurable: true });
+    Object.defineProperty(this, "naturalHeight", { value: state.srcH, configurable: true });
+    return Promise.resolve();
+  });
+
+  return {
+    state,
+    drawCalls,
+    blobCalls,
+    pending,
+    downloads,
+    flush() {
+      for (const job of pending.splice(0)) job.deliver();
+    },
+    restore() {
+      clickSpy.mockRestore();
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      HTMLCanvasElement.prototype.toBlob = origToBlob;
+      URL.createObjectURL = origCreateObjectURL;
+      // Downloads schedule a delayed revoke; keep a harmless function for timers that outlive the test.
+      URL.revokeObjectURL = origRevokeObjectURL ?? (() => {});
+      HTMLImageElement.prototype.decode = origDecode;
+    },
+  };
+}
+
+async function loadFrameImage(container: HTMLElement, name = "photo.png") {
+  const input = container.querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error("file input missing");
+  const file = new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+  fireEvent.change(input, { target: { files: [file] } });
+  return screen.findByTestId("ratio-preview");
+}
+
+function isDisabled(el: HTMLElement) {
+  return el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true" || el.hasAttribute("data-disabled");
+}
+
+function expectDest(call: DrawCall | undefined, layout: { dx: number; dy: number; dw: number; dh: number }) {
+  expect(call).toBeDefined();
+  if (!call) return;
+  const [dx, dy, dw, dh] = call.args.slice(5, 9);
+  expect(dx).toBeCloseTo(layout.dx, 6);
+  expect(dy).toBeCloseTo(layout.dy, 6);
+  expect(dw).toBeCloseTo(layout.dw, 6);
+  expect(dh).toBeCloseTo(layout.dh, 6);
+}
+
+function strictUiSdkMessages(...spies: { mock: { calls: unknown[][] } }[]) {
+  return spies
+    .flatMap(spy => spy.mock.calls)
+    .flat()
+    .map(String)
+    .filter(msg => msg.includes("UI-SDK") || msg.includes("accessible"));
+}
+
+const tick = (ms = 0) =>
+  act(async () => {
+    await new Promise(r => setTimeout(r, ms));
+  });
+
+describe("StudioFrameEditorV2 social pack, WebP/quality and export parity", () => {
+  it("shows named scenario presets and exact-integer width chips in ratio mode only", async () => {
+    const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+    expect(screen.getByTestId("v2-ratio-4:5").textContent).toContain("IG Portrait");
+    expect(screen.getByTestId("v2-ratio-9:16").textContent).toContain("Reels / Story");
+    expect(screen.getByTestId("v2-ratio-custom").textContent).toContain("Any W : H");
+    expect(container.querySelector('[aria-labelledby="v2-ratio-lbl"]')?.className).toContain("grid-cols-3");
+
+    expect(screen.getByTestId("v2-width-chip-1920").hasAttribute("data-active")).toBe(true);
+    fireEvent.click(screen.getByTestId("v2-width-chip-3840"));
+    expect(screen.getByTestId("v2-size-summary").textContent).toContain("3840 × 2160 px");
+    expect(screen.getByTestId("v2-size-summary").textContent).not.toContain("rounded");
+    expect(screen.getByTestId("v2-width-chip-3840").hasAttribute("data-active")).toBe(true);
+    expect(screen.getByTestId("v2-width-chip-1920").hasAttribute("data-active")).toBe(false);
+
+    fireEvent.click(screen.getByTestId("v2-ratio-4:5"));
+    for (const px of [800, 1080, 1440, 2160]) expect(screen.getByTestId(`v2-width-chip-${px}`)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("v2-width-chip-2160"));
+    expect(screen.getByTestId("v2-size-summary").textContent).toContain("2160 × 2700 px");
+
+    fireEvent.click(screen.getByTestId("v2-ratio-21:9"));
+    fireEvent.click(screen.getByTestId("v2-width-chip-3780"));
+    expect(screen.getByTestId("v2-size-summary").textContent).toContain("3780 × 1620 px");
+    expect(screen.getByTestId("v2-size-summary").textContent).not.toContain("rounded");
+
+    fireEvent.click(screen.getByTestId("v2-ratio-custom"));
+    expect(screen.queryByTestId(/^v2-width-chip-/)).toBeNull();
+
+    await tick();
+    assertAllSnapshotControlsNamed();
+    unmount();
+
+    render(<StudioFrameEditorV2 mode="square" />);
+    expect(screen.queryByTestId(/^v2-width-chip-/)).toBeNull();
+    expect(screen.queryByTestId(/^v2-ratio-/)).toBeNull();
+    expect(screen.queryByTestId("v2-pack-toggle")).toBeNull();
+    expect(screen.getByTestId("v2-sq-preset-1080")).toBeTruthy();
+  });
+
+  it("shows Quality only for JPG/WebP, hides WebP when unsupported, and never shows a stale encoded size", async () => {
+    const errorSpy = vi.spyOn(console, "error");
+    const warnSpy = vi.spyOn(console, "warn");
+    const stubs = installFrameEditorStubs({ webp: false, width: 1200, height: 800 });
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      await tick(10);
+      expect(screen.queryByTestId("v2-format-webp")).toBeNull();
+      expect(screen.queryByTestId("v2-quality-value")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      fireEvent.click(screen.getByTestId("v2-format-jpeg"));
+      expect(screen.getByTestId("v2-quality-value").textContent).toBe("92%");
+
+      await loadFrameImage(container);
+      await waitFor(() => expect(screen.getByTestId("v2-encoded-size").textContent).toContain("2.0 KB"));
+      expect(screen.getByTestId("v2-size-summary").textContent).toContain("1920 × 1080 px");
+
+      fireEvent.click(screen.getByTestId("v2-download-btn"));
+      await waitFor(() => expect(stubs.downloads).toEqual(["photo-16x9.jpg"]));
+      await waitFor(() => expect(screen.getByTestId("v2-download-btn").textContent).toContain("Download image"));
+      const jpegCall = stubs.blobCalls.filter(c => c.type === "image/jpeg" && c.width === 1920).at(-1);
+      expect(jpegCall?.quality).toBe(0.92);
+
+      // A settings change hides the previous size immediately and re-measures.
+      await waitFor(() => expect(screen.getByTestId("v2-encoded-size")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("v2-format-png"));
+      expect(screen.queryByTestId("v2-quality-value")).toBeNull();
+      expect(screen.queryByTestId("v2-encoded-size")).toBeNull();
+      expect(screen.getByTestId("v2-encoded-size-measuring")).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId("v2-encoded-size").textContent).toContain("2.0 KB"));
+
+      fireEvent.click(screen.getByTestId("v2-download-btn"));
+      await waitFor(() => expect(stubs.downloads).toEqual(["photo-16x9.jpg", "photo-16x9.png"]));
+      const pngCall = stubs.blobCalls.filter(c => c.type === "image/png" && c.width === 1920).at(-1);
+      expect(pngCall).toBeDefined();
+      expect(pngCall?.quality).toBeUndefined();
+
+      // An invalid width hides the readout entirely.
+      fireEvent.input(screen.getByTestId("v2-width-input"), { target: { value: "5000" } });
+      expect(screen.queryByTestId("v2-size-summary")).toBeNull();
+      expect(screen.queryByTestId("v2-encoded-size")).toBeNull();
+      expect(screen.queryByTestId("v2-encoded-size-measuring")).toBeNull();
+
+      await tick();
+      assertAllSnapshotControlsNamed();
+      expect(strictUiSdkMessages(errorSpy, warnSpy)).toEqual([]);
+      unmount();
+    } finally {
+      stubs.restore();
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("offers WebP with a quality slider when the browser encodes WebP", async () => {
+    const stubs = installFrameEditorStubs({ webp: true, width: 1200, height: 800 });
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      fireEvent.click(await screen.findByTestId("v2-format-webp"));
+      expect(screen.getByTestId("v2-quality-value").textContent).toBe("92%");
+
+      await loadFrameImage(container, "Sunset.HEIC.png");
+      fireEvent.click(screen.getByTestId("v2-bg-transparent"));
+      expect(screen.queryByTestId("v2-jpg-alpha-note")).toBeNull();
+      fireEvent.click(screen.getByTestId("v2-download-btn"));
+      await waitFor(() => expect(stubs.downloads).toEqual(["Sunset-HEIC-16x9.webp"]));
+      const webpCall = stubs.blobCalls.filter(c => c.type === "image/webp" && c.width === 1920).at(-1);
+      expect(webpCall?.quality).toBe(0.92);
+
+      await tick();
+      assertAllSnapshotControlsNamed();
+      unmount();
+    } finally {
+      stubs.restore();
+    }
+  });
+
+  it("exports the Social Pack ZIP with a custom 1.91:1 ratio and an invalid width, and disables it with 0 sizes", async () => {
+    const errorSpy = vi.spyOn(console, "error");
+    const warnSpy = vi.spyOn(console, "warn");
+    const stubs = installFrameEditorStubs({ webp: false, width: 1200, height: 800 });
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      await loadFrameImage(container, "Beach Day.png");
+
+      fireEvent.click(screen.getByTestId("v2-ratio-custom"));
+      fireEvent.input(screen.getByTestId("v2-custom-ratio-w"), { target: { value: "1.91" } });
+      fireEvent.input(screen.getByTestId("v2-custom-ratio-h"), { target: { value: "1" } });
+      fireEvent.input(screen.getByTestId("v2-width-input"), { target: { value: "abc" } });
+      expect(screen.queryByTestId("v2-size-summary")).toBeNull();
+      expect(isDisabled(screen.getByTestId("v2-download-btn"))).toBe(true);
+
+      expect(screen.queryByTestId("v2-pack-export-btn")).toBeNull();
+      fireEvent.click(screen.getByTestId("v2-pack-toggle"));
+      expect(screen.getByTestId("v2-pack-count").textContent).toBe("6/6");
+      expect(screen.getByTestId("v2-pack-note").textContent).toContain(
+        "Custom pan and zoom apply to single download only.",
+      );
+      for (const p of SOCIAL_PACK_PRESETS) {
+        const box = screen.getByTestId(`v2-pack-check-${p.id}`);
+        expect(box.getAttribute("aria-label")).toBe(`${p.label} ${p.width} by ${p.height} pixels`);
+        expect(box.getAttribute("aria-checked")).toBe("true");
+      }
+
+      const exportBtn = screen.getByTestId("v2-pack-export-btn");
+      expect(isDisabled(exportBtn)).toBe(false);
+      expect(exportBtn.textContent).toContain("Download ZIP (6 sizes)");
+
+      await tick();
+      assertAllSnapshotControlsNamed();
+
+      fireEvent.click(exportBtn);
+      await waitFor(() => expect(stubs.downloads).toEqual(["Beach-Day-social-pack-6.zip"]));
+      const packCalls = stubs.blobCalls.filter(c => c.width > 2);
+      expect(packCalls.map(c => `${c.width}x${c.height}`)).toEqual(
+        SOCIAL_PACK_PRESETS.map(p => `${p.width}x${p.height}`),
+      );
+      expect(packCalls.every(c => c.type === "image/png" && c.quality === undefined)).toBe(true);
+      await waitFor(() => expect(exportBtn.textContent).toContain("Download ZIP (6 sizes)"));
+      // The invalid width keeps its own message; the pack shows no export error.
+      expect(screen.getByText("Enter a whole number from 1 to 4096 pixels.")).toBeTruthy();
+      expect(screen.queryByText(ERR_DOWNLOAD)).toBeNull();
+
+      fireEvent.click(screen.getByTestId("v2-pack-clear"));
+      expect(screen.getByTestId("v2-pack-count").textContent).toBe("0/6");
+      expect(exportBtn.textContent).toContain("Download ZIP (0 sizes)");
+      expect(isDisabled(exportBtn)).toBe(true);
+      fireEvent.click(exportBtn);
+      await tick(10);
+      expect(stubs.downloads).toHaveLength(1);
+
+      fireEvent.click(screen.getByTestId("v2-pack-check-og-card"));
+      expect(screen.getByTestId("v2-pack-count").textContent).toBe("1/6");
+      expect(screen.getByTestId("v2-pack-check-og-card").getAttribute("aria-checked")).toBe("true");
+      expect(exportBtn.textContent).toContain("Download ZIP (1 size)");
+      expect(isDisabled(exportBtn)).toBe(false);
+
+      fireEvent.click(screen.getByTestId("v2-pack-select-all"));
+      expect(screen.getByTestId("v2-pack-count").textContent).toBe("6/6");
+
+      expect(strictUiSdkMessages(errorSpy, warnSpy)).toEqual([]);
+      unmount();
+    } finally {
+      stubs.restore();
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("aborts an in-flight Social Pack ZIP with no download or error when the image is removed", async () => {
+    const stubs = installFrameEditorStubs({ webp: false, width: 1200, height: 800 });
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      await loadFrameImage(container);
+      // 21:9 (2520 × 1080) keeps size-probe encodes distinguishable from every pack size.
+      fireEvent.click(screen.getByTestId("v2-ratio-21:9"));
+      fireEvent.click(screen.getByTestId("v2-pack-toggle"));
+
+      stubs.state.hold = true;
+      fireEvent.click(screen.getByTestId("v2-pack-export-btn"));
+      await waitFor(() => expect(stubs.pending.some(p => p.width === 1080 && p.height === 1350)).toBe(true));
+      expect(screen.getByTestId("v2-pack-export-btn").textContent).toContain("Packing 0/6");
+      expect(isDisabled(screen.getByTestId("v2-download-btn"))).toBe(true);
+      expect(isDisabled(screen.getByTestId("v2-pack-check-ig-square"))).toBe(true);
+      expect(isDisabled(screen.getByTestId("v2-remove-image"))).toBe(false);
+      expect(isDisabled(screen.getByTestId("v2-replace-image"))).toBe(false);
+
+      fireEvent.click(screen.getByTestId("v2-remove-image"));
+      stubs.state.hold = false;
+      await act(async () => {
+        stubs.flush();
+        await new Promise(r => setTimeout(r, 20));
+      });
+
+      await waitFor(() =>
+        expect(screen.getByTestId("v2-pack-export-btn").textContent).toContain("Download ZIP (6 sizes)"),
+      );
+      expect(stubs.downloads).toEqual([]);
+      const packCalls = stubs.blobCalls.filter(c => c.width > 2 && !(c.width === 2520 && c.height === 1080));
+      expect(packCalls.map(c => `${c.width}x${c.height}`)).toEqual(["1080x1350"]);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByTestId("ratio-preview")).toBeNull();
+      expect(isDisabled(screen.getByTestId("v2-pack-export-btn"))).toBe(true);
+      unmount();
+    } finally {
+      stubs.restore();
+    }
+  });
+
+  it("exports the same clamped placement as the preview after pan and a ratio switch", async () => {
+    const stubs = installFrameEditorStubs({ webp: false, width: 960, height: 600 });
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      const preview = await loadFrameImage(container);
+
+      // Fill at 16:9 (1920 × 1080), then pan down by Shift+ArrowDown (10 × 1% of the short side = 108 px).
+      fireEvent.click(screen.getByTestId("v2-framing-fill"));
+      fireEvent.keyDown(preview, { key: "ArrowDown", shiftKey: true });
+      fireEvent.click(screen.getByTestId("v2-ratio-9:16"));
+      expect(screen.getByTestId("v2-size-summary").textContent).toContain("1080 × 1920 px");
+
+      const fill16x9 = fillPlacement(960, 600, 1920, 1080);
+      const panned = movePlacement(960, 600, 1920, 1080, clampPlacement(960, 600, 1920, 1080, fill16x9), 0, 108);
+      const expected = placementLayout(960, 600, 1080, 1920, clampPlacement(960, 600, 1080, 1920, panned));
+      const centered = placementLayout(960, 600, 1080, 1920, clampPlacement(960, 600, 1080, 1920, fill16x9));
+      expect(Math.abs(expected.dy - centered.dy)).toBeGreaterThan(1);
+
+      const previewCalls = () => stubs.drawCalls.filter(c => c.canvas === preview && c.args.length === 9);
+      await waitFor(() => expectDest(previewCalls().at(-1), expected));
+
+      fireEvent.click(screen.getByTestId("v2-download-btn"));
+      await waitFor(() => expect(stubs.downloads).toEqual(["photo-9x16.png"]));
+      const exportCall = stubs.drawCalls
+        .filter(c => c.canvas !== preview && c.width === 1080 && c.height === 1920 && c.args.length === 9)
+        .at(-1);
+      expectDest(exportCall, expected);
+      expectDest(exportCall, {
+        dx: Number(previewCalls().at(-1)?.args[5]),
+        dy: Number(previewCalls().at(-1)?.args[6]),
+        dw: Number(previewCalls().at(-1)?.args[7]),
+        dh: Number(previewCalls().at(-1)?.args[8]),
+      });
+      unmount();
+    } finally {
+      stubs.restore();
+    }
+  });
+
+  it("resets reading state when Remove is clicked during a slow replacement decode", async () => {
+    const stubs = installFrameEditorStubs({ webp: false, width: 1200, height: 800 });
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      await loadFrameImage(container, "first.png");
+
+      // Gate the replacement decode so Remove runs while reading === true.
+      let releaseDecode: (() => void) | null = null;
+      HTMLImageElement.prototype.decode = vi.fn(function (this: HTMLImageElement) {
+        Object.defineProperty(this, "naturalWidth", { value: 800, configurable: true });
+        Object.defineProperty(this, "naturalHeight", { value: 600, configurable: true });
+        return new Promise<void>(resolve => {
+          releaseDecode = resolve;
+        });
+      });
+
+      const input = container.querySelector('input[type="file"]');
+      if (!(input instanceof HTMLInputElement)) throw new Error("file input missing");
+      const replacement = new File([new Uint8Array([137, 80, 78, 71])], "second.png", { type: "image/png" });
+      fireEvent.change(input, { target: { files: [replacement] } });
+
+      await waitFor(() => expect(releaseDecode).not.toBeNull());
+      // During replacement, size readout is hidden while reading is active.
+      expect(screen.queryByTestId("v2-encoded-size")).toBeNull();
+
+      fireEvent.click(screen.getByTestId("v2-remove-image"));
+      await act(async () => {
+        releaseDecode?.();
+        await new Promise(r => setTimeout(r, 10));
+      });
+
+      const emptyOpen = await screen.findByTestId("v2-empty-open");
+      const trySample = screen.getByTestId("v2-try-sample");
+      expect(isDisabled(emptyOpen)).toBe(false);
+      expect(isDisabled(trySample)).toBe(false);
+      unmount();
+    } finally {
+      stubs.restore();
+    }
+  });
+
+  it("serializes size probes and Social Pack exports through the shared encode lock", async () => {
+    const stubs = installFrameEditorStubs({ webp: false, width: 1200, height: 800 });
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      await loadFrameImage(container, "lock-test.png");
+      fireEvent.click(screen.getByTestId("v2-ratio-21:9"));
+      fireEvent.click(screen.getByTestId("v2-pack-toggle"));
+
+      // Hold the debounced size probe mid-encode (2520x1080).
+      stubs.state.hold = true;
+      await waitFor(() => expect(stubs.pending.some(p => p.width === 2520 && p.height === 1080)).toBe(true), {
+        timeout: 1500,
+      });
+
+      // Start ZIP while probe is still pending: pack encode must NOT start concurrently.
+      fireEvent.click(screen.getByTestId("v2-pack-export-btn"));
+      await tick(20);
+      expect(stubs.pending.filter(p => p.width === 1080 && p.height === 1350)).toHaveLength(0);
+
+      // Releasing the probe allows the ZIP pack to proceed cleanly one preset at a time.
+      stubs.state.hold = false;
+      await act(async () => {
+        stubs.flush();
+      });
+      await waitFor(() => expect(stubs.downloads).toEqual(["lock-test-social-pack-6.zip"]));
+      unmount();
+    } finally {
+      stubs.restore();
+    }
+  });
+
+  it("rejects pending clipboard PNG immediately when Remove is clicked mid-Copy", async () => {
+    const stubs = installFrameEditorStubs({ webp: false, width: 1200, height: 800 });
+    const origSecure = Object.getOwnPropertyDescriptor(window, "isSecureContext");
+    const origClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const origClipboardItem = (globalThis as Record<string, unknown>)["ClipboardItem"];
+
+    let settledItemPromise: Promise<Blob> | null = null;
+    const writeMock = vi.fn(async (items: Array<{ data: Record<string, Promise<Blob>> }>) => {
+      const first = items[0];
+      const pngPromise = first?.data["image/png"];
+      if (pngPromise) {
+        settledItemPromise = pngPromise;
+        await pngPromise;
+      }
+    });
+
+    class MockClipboardItem {
+      data: Record<string, Promise<Blob>>;
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data;
+      }
+    }
+
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { write: writeMock },
+      configurable: true,
+    });
+    (globalThis as Record<string, unknown>)["ClipboardItem"] = MockClipboardItem;
+
+    try {
+      const { container, unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+      await loadFrameImage(container, "secret.png");
+
+      stubs.state.hold = true;
+      fireEvent.click(screen.getByTestId("v2-copy-image-btn"));
+      await waitFor(() => expect(stubs.pending.length).toBeGreaterThan(0));
+      expect(writeMock).toHaveBeenCalledTimes(1);
+
+      // Remove before releasing the held canvas encode.
+      fireEvent.click(screen.getByTestId("v2-remove-image"));
+      await expect(settledItemPromise).rejects.toThrow("cancelled");
+
+      // Release held encode afterward — no error alert and no "Copied" state.
+      stubs.state.hold = false;
+      await act(async () => {
+        stubs.flush();
+        await new Promise(r => setTimeout(r, 15));
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByTestId("v2-copy-image-btn").textContent).toBe("Copy");
+      unmount();
+    } finally {
+      stubs.restore();
+      if (origSecure) Object.defineProperty(window, "isSecureContext", origSecure);
+      if (origClipboard) Object.defineProperty(navigator, "clipboard", origClipboard);
+      else delete (navigator as unknown as Record<string, unknown>)["clipboard"];
+      (globalThis as Record<string, unknown>)["ClipboardItem"] = origClipboardItem;
+    }
+  });
+
+  it("labels both Zoom and Export quality slider thumbs and transparent background swatch", () => {
+    const { unmount } = render(<StudioFrameEditorV2 mode="ratio" />);
+    expect(screen.getByRole("slider", { name: "Zoom level" })).toBeTruthy();
+    expect(screen.getByTestId("v2-bg-transparent").getAttribute("aria-label")).toBe("Transparent background");
+
+    fireEvent.click(screen.getByTestId("v2-format-jpeg"));
+    expect(screen.getByRole("slider", { name: "Export quality" })).toBeTruthy();
+    unmount();
   });
 });

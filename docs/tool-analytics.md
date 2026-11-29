@@ -24,6 +24,23 @@ Event-scoped custom dimensions registered on property `560549779`:
 
 Only these categorical parameters are sent. Input dimensions, ratios, image bytes, filenames, blob URLs and clipboard contents are not sent. Local signatures deduplicate the most recent 100 outcomes per mounted tool; they are held in memory and reset when the component is remounted. This is not a cross-session unique-user metric.
 
+### Frame editor keys (`change_ratio`, `ui_ver` `20261129a`)
+
+`ANALYTICS_UI_VER` is `20261129a` for the StudioFrameEditorV2 social pack and WebP/quality iteration, so its events can be compared with the `20261125a` baseline.
+
+`preset_select` `preset` values sent by `/change-image-aspect-ratio` form a bounded set:
+
+| Key | When |
+| --- | --- |
+| Ratio id (`1:1`, `4:5`, `3:4`, `9:16`, `16:9`, `4:3`, `3:2`, `21:9`, `custom`) | A ratio preset is selected (unchanged). |
+| `px_<width>` | A width chip is clicked. Widths come only from the fixed chip lists (for example `px_1080`, `px_3840`); typed widths are never sent. |
+| `pack_open` | The Social pack (ZIP) panel is opened. Closing sends nothing. |
+| `pack_zip_<n>`, `n` = 1..6 | A social pack ZIP with `n` sizes was downloaded successfully. Aborted or failed packs send nothing. |
+
+`/make-image-square` keeps its existing `sq_<px>` keys.
+
+`imageExport` local signatures (in-memory deduplication only, never transmitted) are `format:WxH` for a single download, unchanged and without quality, and `zip:<n>:<format>` (for example `zip:6:webp`) for a social pack. Each distinct signature produces at most one `tool_complete` with `task_type: image_export` per mounted tool. Quality values, encoded byte sizes, filenames and dimensions are not sent.
+
 ## Developer checks
 
 Add `?analytics_test=1` to a tool URL. QA mode uses `qa_tool_complete` and `qa_result_copy`, with `debug_mode: true` and `test_traffic: internal`. QA events are not key events. A session-storage flag preserves this mode across navigation within the same tab. Use `?analytics_test=0` to explicitly turn it off. No permanent GA4 data filter was enabled.
