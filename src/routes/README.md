@@ -148,3 +148,14 @@ Calculator menu (2026-11-14, local): the Calculator primary section is a disclos
 ## Screenshot Studio route (2026-11-14, local, not released)
 
 `/screenshot-beautifier` joins `SITE_PAGES`/`SITE_LABELS` ("Screenshot Studio"), `CalculatorNavigation` (`Image` disclosure), shared footer, `scripts/verify-http.py` and `public/llms.txt`, with `WebApplication` JSON-LD dated `2026-11-14`. Preview stays `noindex, nofollow` with an empty sitemap; indexable builds list 20 routes. Acceptance evidence: `../../../reports/2026-11-14/screenshot-studio/README.md`.
+
+## Ultrawide reference enrichment (2026-11-29, local, not released)
+
+`/ultrawide-aspect-ratio-calculator` adds static, server-rendered reference content below the calculator. Data comes from `src/lib/ultrawide-specs.ts`, which derives every ratio and pixel value with the BigInt helpers in `src/lib/ratio.ts`; floats are used only for megapixels, PPI and CSS bar widths. Coverage: `src/test/ultrawide-specs.test.ts`.
+
+- The exact-ratio table now lists Resolution, Exact ratio, Half-size, Megapixels, Strict 21:9 width and 16:9 content (bars/side) for 3440×1440, 2560×1080, 3840×1600, 5120×2160 and 5120×1440. Rounded values are marked ≈.
+- A CSS proportion strip compares 16:9, strict 21:9 (7:3), 64:27, 43:18, 12:5 and 32:9 at equal height, relative to 32:9.
+- A nominal diagonal PPI table (34, 29, 38, 40 and 49 in) states that actual panel dimensions vary by manufacturer.
+- Two H2 sections explain 43:18 versus strict 21:9 and 64:27, and 16:9 pillarbox bars and fill percentages.
+- Wide tables scroll inside keyboard-focusable `v3-table-wrap` regions (`tabIndex={0}`, `role="region"`). No client state was added.
+- TITLE, DESCRIPTION, H1, hero, `AspectRatioCalculatorV2 variant="ultrawide"`, the intro paragraph and the `ultrawide-internal-links` section are unchanged. Only the route’s structured-data review date (`dateModified` on `WebApplication` and `WebPage`) changed, to 2026-11-29. The sitemap and route inventory are unchanged.
