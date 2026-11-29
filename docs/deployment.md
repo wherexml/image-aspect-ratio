@@ -1,5 +1,15 @@
 # Cloudflare deployment
 
+## Ultrawide reference & Frame Editor Social Pack release — 2026-11-29
+
+- **Released version**: `9d75046d-d716-4cc3-a924-1f64dc10f4b0` (100% traffic at `2026-11-29T03:25Z` / `11:25 SGT`).
+- **Source commits**: `896df88` (merging `feat/frame-editor-social-pack` `98110b4` on top of `390dea3`).
+- **Prior active & safe rollback version**: `70e4b0b7-bedf-47d6-84ec-781717da9f00`.
+- **Scope**:
+  - Iteration 1 (`390dea3`): Enriched `/ultrawide-aspect-ratio-calculator` with static SSR BigInt-derived reference table (exact ratio, decimal ratio, half-size, MP, strict 21:9 width, 16:9 content/bars), 6-bar equal-height CSS proportion strip (`16:9` to `32:9`), nominal-diagonal PPI table (29–49 in), two explanatory H2 sections, and keyboard-focusable `.v3-table-wrap` scroll regions while preserving `TITLE`, `DESCRIPTION`, H1, hero, calculator, and related links byte-for-byte.
+  - Iteration 2 (`98110b4`): Upgraded `StudioFrameEditorV2` with named scenario presets, 32 exact-integer width chips (`≤ 4096 px`), clamped preview/export parity fix, client-probed WebP support, 10–100% Quality slider (default 92%), serialized real debounced encoded file-size readout, 6-size store-only Social Pack ZIP exporter (`mode="ratio"` only, independent of width input validity, with Remove/Replace immediate abort & clipboard cancellation), gentle `Aspect Ratio Changer` Title/Description/steps/FAQ update on `/change-image-aspect-ratio` (preserving URL, H1, canonical), and `ANALYTICS_UI_VER = "20261129a"` with zero new GA4 event names or custom dimensions. Frozen `/` and `/calculator` remained byte-identical in `<head>` SEO and `<body>` rendered HTML.
+- **Live verification**: `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed across all 28 canonical routes, `sitemap.xml`, `robots.txt`, `308` query-preserving redirects, and `404`; `/_geo/script.js` (`200`, 5,949 bytes), live SSR HTML for `/ultrawide-aspect-ratio-calculator` and `/change-image-aspect-ratio`, and live client bundle `ui_ver=20261129a` were verified on `https://imageaspectratio.com`.
+
 ## P0 telemetry, SSR navigation dedup & SEO hygiene release — 2026-11-25
 
 - **Released version**: `70e4b0b7-bedf-47d6-84ec-781717da9f00` (100% traffic at `2026-11-25T02:06:28Z` / `10:06:28 SGT`).
