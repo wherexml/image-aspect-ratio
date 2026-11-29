@@ -3,6 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { ThemeControl } from "@/components/ThemeControl";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 import guide from "@/content/aspect-ratio-guide.json";
+import { formatIsoDateLong, RATIO_PIXEL_REFERENCE } from "@/lib/ratio-pixel-reference";
 import anatomy from "../../public/illustrations/aspect-ratio-anatomy.svg?raw";
 import shapes from "../../public/illustrations/aspect-ratio-shapes.svg?raw";
 import fit from "../../public/illustrations/aspect-ratio-fit.svg?raw";
@@ -10,7 +11,7 @@ import "./what-is-aspect-ratio.css";
 
 const TITLE = "What Is Aspect Ratio? A Visual Guide with Examples";
 const DESCRIPTION = "Learn what aspect ratio means, how to calculate it, and how 16:9, 4:3 and other ratios compare. See the difference between cropping, padding and stretching.";
-const UPDATED = "2026-10-26";
+const UPDATED = "2026-11-29";
 
 export const Route = createFileRoute("/what-is-aspect-ratio")({
   component: AspectRatioGuide,
@@ -58,7 +59,7 @@ function AspectRatioGuide() {
           </div>
           <figure className="ratio-guide-hero-figure"><Diagram source={anatomy} /></figure>
         </div>
-        <div className="ratio-guide-meta">Updated <time dateTime={UPDATED}>October 26, 2026</time></div>
+        <div className="ratio-guide-meta">Updated <time dateTime={UPDATED}>{formatIsoDateLong(UPDATED)}</time></div>
         <div className="ratio-guide-layout">
           <aside>
             <nav aria-label="On this page" className="ratio-guide-toc">
@@ -77,6 +78,28 @@ function AspectRatioGuide() {
                 : block.kind === "table"
                   ? <div className="ratio-guide-table-wrap" key={index}><table><caption className="sr-only">Common aspect ratios with example dimensions and uses</caption><thead><tr>{block.rows?.[0]?.map(cell => <th scope="col" key={cell}>{cell}</th>)}</tr></thead><tbody>{block.rows?.slice(1).map(row => <tr key={row[0]}>{row.map((cell, cellIndex) => cellIndex === 0 ? <th scope="row" key={cellIndex}>{cell}</th> : <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
                   : <p key={index}>{block.text}</p>)}
+              {section.id === "common-ratios" && <>
+                <h3 id="pixel-dimensions-by-ratio">Common pixel dimensions by aspect ratio</h3>
+                <div className="ratio-guide-table-wrap overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" tabIndex={0} role="region" aria-labelledby="pixel-dimensions-by-ratio">
+                  <table>
+                    <caption className="sr-only">Common exact pixel dimensions grouped by aspect ratio</caption>
+                    <thead><tr>
+                      <th scope="col" className="whitespace-nowrap">Ratio</th>
+                      <th scope="col" className="whitespace-nowrap">Small</th>
+                      <th scope="col" className="whitespace-nowrap">Standard</th>
+                      <th scope="col" className="whitespace-nowrap">High-res</th>
+                      <th scope="col" className="whitespace-nowrap">Typical use</th>
+                    </tr></thead>
+                    <tbody>
+                      {RATIO_PIXEL_REFERENCE.map(row => <tr key={row.id}>
+                        <th scope="row" className="num whitespace-nowrap">{row.ratio}</th>
+                        {row.sizes.map(size => <td key={size.label} className="num whitespace-nowrap">{size.label}</td>)}
+                        <td>{row.note}</td>
+                      </tr>)}
+                    </tbody>
+                  </table>
+                </div>
+              </>}
               {section.id === "calculate-aspect-ratio" && <div className="ratio-guide-equation" aria-label="Example: at 16 to 9, 1200 pixels wide gives 675 pixels high"><span>16:9</span><code>1200 × 9 ÷ 16 = 675 px</code></div>}
               {sectionSources[section.id] && <a className="ratio-guide-source" href={sources[sectionSources[section.id]!].url}>{sources[sectionSources[section.id]!].title} <ArrowUpRight size={13} aria-hidden /></a>}
               {section.id === "calculate-aspect-ratio" && (
@@ -90,6 +113,7 @@ function AspectRatioGuide() {
               {section.id === "choosing-a-ratio" && <>
                 <Link className="ratio-guide-related" to="/">Check a photo and preview its fit <ArrowUpRight size={15} aria-hidden /></Link>
                 <Link className="ratio-guide-related" to="/social-media">Compare social media aspect ratios across platforms <ArrowUpRight size={15} aria-hidden /></Link>
+                <Link className="ratio-guide-related" to="/change-image-aspect-ratio">Change an image’s aspect ratio and export locally <ArrowUpRight size={15} aria-hidden /></Link>
               </>}
               {section.id === "faq" && <Link className="ratio-guide-related" to="/video-aspect-ratio">Compare video frames <ArrowUpRight size={15} aria-hidden /></Link>}
             </section>)}
@@ -106,6 +130,9 @@ function AspectRatioGuide() {
                   { to: "/tiktok-aspect-ratio", label: "TikTok aspect ratio", note: "9:16 vertical video sizing" },
                   { to: "/instagram-reel-aspect-ratio", label: "Instagram Reel aspect ratio", note: "1080×1920 & cover framing" },
                   { to: "/youtube-shorts-aspect-ratio", label: "YouTube Shorts aspect ratio", note: "Vertical & square geometry" },
+                  { to: "/change-image-aspect-ratio", label: "Change image aspect ratio", note: "Crop, pad & export PNG, JPG, WebP or ZIP" },
+                  { to: "/16-9-aspect-ratio-calculator", label: "16:9 aspect ratio calculator", note: "Exact 720p, 1080p, 1440p & 4K dimensions" },
+                  { to: "/safe-zone-checker", label: "Safe zone checker (9:16)", note: "Check TikTok, Reels & Shorts UI overlays" },
                 ].map(item => (
                   <li key={item.to}>
                     <Link

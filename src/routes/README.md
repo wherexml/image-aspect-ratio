@@ -159,3 +159,13 @@ Calculator menu (2026-11-14, local): the Calculator primary section is a disclos
 - Two H2 sections explain 43:18 versus strict 21:9 and 64:27, and 16:9 pillarbox bars and fill percentages.
 - Wide tables scroll inside keyboard-focusable `v3-table-wrap` regions (`tabIndex={0}`, `role="region"`). No client state was added.
 - TITLE, DESCRIPTION, H1, hero, `AspectRatioCalculatorV2 variant="ultrawide"`, the intro paragraph and the `ultrawide-internal-links` section are unchanged. Only the route’s structured-data review date (`dateModified` on `WebApplication` and `WebPage`) changed, to 2026-11-29. The sitemap and route inventory are unchanged.
+
+## Visual guide pixel reference and internal links (2026-11-29, local, not released)
+
+`/what-is-aspect-ratio` adds an exact pixel reference inside the existing `common-ratios` section. Data comes from `src/lib/ratio-pixel-reference.ts`, which derives each row's `exactSimplified` with the BigInt helpers in `src/lib/ratio.ts` and throws `RangeError` if any size does not reduce to it. Coverage: `src/test/ratio-pixel-reference.test.ts`.
+
+- The `#pixel-dimensions-by-ratio` H3 and table list 10 ratios (1:1, 4:5, 3:4, 2:3, 4:3, 5:4, 3:2, 16:9, 9:16, 21:9) with Small, Standard and High-res sizes: 30 globally unique dimensions, including 960 × 1200 (4:5), 1086 × 1448 (3:4) and 1280 × 1024 (5:4). The 21:9 row uses strict 7:3 sizes; 3440 × 1440 (43:18) is excluded. The table scrolls inside a keyboard-focusable `ratio-guide-table-wrap overflow-x-auto` region and renders after the section's JSON blocks, before its source and related links.
+- The third `choosing-a-ratio` paragraph in `src/content/aspect-ratio-guide.json` now points to `/change-image-aspect-ratio` for local crop, pad and export, and the section adds a matching related link.
+- `guide-internal-links` lists 10 cards: the original 7 plus `/change-image-aspect-ratio`, `/16-9-aspect-ratio-calculator` and `/safe-zone-checker`.
+- One `UPDATED = "2026-11-29"` constant drives the structured-data review date and the visible date, formatted by `formatIsoDateLong` without `Date` or locale APIs so SSR and client output match.
+- TITLE, DESCRIPTION, H1, hero, canonical, the three SVGs, the 7-entry TOC and `shortTitles`, section order and IDs, the sitemap and route inventory are unchanged.

@@ -166,7 +166,7 @@
         },
         {
           "kind": "paragraph",
-          "text": "Use our image calculator to inspect the dimensions of a local file and preview Fit versus Fill adjustments. These previews are visual checks: the tool does not crop, resize or export files. Use an image editor to apply and save final modifications."
+          "text": "Use our image calculator to inspect the dimensions of a local file and preview Fit versus Fill adjustments. Those homepage previews are visual checks only: the inspector does not export files. To crop, pad and export PNG, JPG or WebP files locally in your browser, use our Change Image Aspect Ratio tool."
         }
       ]
     },
