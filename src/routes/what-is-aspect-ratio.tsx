@@ -3,6 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { ThemeControl } from "@/components/ThemeControl";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 import guide from "@/content/aspect-ratio-guide.json";
+import { GUIDE_FAQS } from "@/content/guide-faqs";
 import { formatIsoDateLong, RATIO_PIXEL_REFERENCE } from "@/lib/ratio-pixel-reference";
 import anatomy from "../../public/illustrations/aspect-ratio-anatomy.svg?raw";
 import shapes from "../../public/illustrations/aspect-ratio-shapes.svg?raw";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/what-is-aspect-ratio")({
   head: () => ({
     meta: previewSeoMeta(TITLE, DESCRIPTION, "/what-is-aspect-ratio"),
     links: seoLinks("/what-is-aspect-ratio"),
-    scripts: seoScripts(TITLE, DESCRIPTION, "/what-is-aspect-ratio", false, UPDATED),
+    scripts: seoScripts(TITLE, DESCRIPTION, "/what-is-aspect-ratio", false, UPDATED, GUIDE_FAQS),
   }),
 });
 
