@@ -2,8 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import "@testing-library/jest-dom/vitest";
-import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioFrameEditorV2 } from "@/components/v2/StudioFrameEditorV2";
 import { V3Editorial, buildV3RouteHead } from "@/components/v3/V3Editorial";
 import { ImagePaddingEditorV3 } from "@/components/v3/tools/ImagePaddingEditorV3";
@@ -309,5 +309,358 @@ describe("V3 Page-1 Image & Creator Tool Suite", () => {
     );
     expect(r5.status).toBe(308);
     expect(r5.headers.get("Location")).toBe("/safe-zone-checker?x=2");
+  });
+});
+
+describe("Iteration 6 Spec 1 hygiene fixes", () => {
+  it("drops irreversible and per-corner claims from route copy", () => {
+    const blurSrc = readFileSync(resolve(process.cwd(), "src/routes/blur-screenshot.tsx"), "utf8");
+    const roundSrc = readFileSync(resolve(process.cwd(), "src/routes/round-corners-image.tsx"), "utf8");
+    expect(blurSrc).not.toMatch(/irreversible/i);
+    expect(blurSrc).not.toMatch(/depix|unredacter/i);
+    expect(blurSrc).toContain("Filled Solid Block (F)");
+    expect(roundSrc).not.toMatch(/per-corner/i);
+  });
+
+  type BlobMode = "auto" | "manual" | "null";
+  const state = { srcW: 1200, srcH: 900 };
+  let blobMode: BlobMode = "auto";
+  let pendingBlobs: Array<() => void> = [];
+  let contextCanvases: HTMLCanvasElement[] = [];
+  let encodedBlobs = new WeakSet<Blob>();
+  let sliceUrls: string[] = [];
+  let revokedUrls = new Set<string>();
+  let anchorDownloads: string[] = [];
+  const restorers: Array<() => void> = [];
+
+  beforeEach(() => {
+    state.srcW = 1200;
+    state.srcH = 900;
+    blobMode = "auto";
+    pendingBlobs = [];
+    contextCanvases = [];
+    encodedBlobs = new WeakSet<Blob>();
+    sliceUrls = [];
+    revokedUrls = new Set<string>();
+    anchorDownloads = [];
+
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const origToBlob = HTMLCanvasElement.prototype.toBlob;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    const origDecode = HTMLImageElement.prototype.decode;
+    const origSecure = Object.getOwnPropertyDescriptor(window, "isSecureContext");
+    const origClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const origClipboardItem = (globalThis as Record<string, unknown>)["ClipboardItem"];
+
+    HTMLCanvasElement.prototype.getContext = vi.fn(function (this: HTMLCanvasElement) {
+      contextCanvases.push(this);
+      const store: Record<string | symbol, unknown> = {};
+      return new Proxy(store, {
+        get(target, key) {
+          if (key in target) return target[key];
+          if (key === "measureText") return () => ({ width: 10 });
+          if (key === "createLinearGradient") return () => ({ addColorStop: () => {} });
+          return () => {};
+        },
+        set(target, key, value) {
+          target[key] = value;
+          return true;
+        },
+      }) as unknown as CanvasRenderingContext2D;
+    }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+    HTMLCanvasElement.prototype.toBlob = function (callback: BlobCallback, type?: string) {
+      const make = () => {
+        const blob = new Blob([new Uint8Array(16)], { type: type ?? "image/png" });
+        Object.defineProperty(blob, "arrayBuffer", { value: async () => new ArrayBuffer(16) });
+        encodedBlobs.add(blob);
+        return blob;
+      };
+      if (blobMode === "null") {
+        setTimeout(() => callback(null), 0);
+      } else if (blobMode === "manual") {
+        pendingBlobs.push(() => callback(make()));
+      } else {
+        setTimeout(() => callback(make()), 0);
+      }
+    };
+
+    let seq = 0;
+    URL.createObjectURL = vi.fn((obj: Blob | MediaSource) => {
+      const url = `blob:spec1-${++seq}`;
+      if (obj instanceof Blob && encodedBlobs.has(obj)) sliceUrls.push(url);
+      return url;
+    }) as unknown as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn((url: string) => {
+      revokedUrls.add(url);
+    });
+    HTMLImageElement.prototype.decode = vi.fn(function (this: HTMLImageElement) {
+      Object.defineProperty(this, "naturalWidth", { value: state.srcW, configurable: true });
+      Object.defineProperty(this, "naturalHeight", { value: state.srcH, configurable: true });
+      return Promise.resolve();
+    });
+
+    class MockClipboardItem {
+      data: Record<string, Promise<Blob>>;
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data;
+      }
+    }
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        write: vi.fn(async (items: MockClipboardItem[]) => {
+          await items[0]?.data["image/png"];
+        }),
+      },
+      configurable: true,
+    });
+    (globalThis as Record<string, unknown>)["ClipboardItem"] = MockClipboardItem;
+
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        anchorDownloads.push(this.download);
+      });
+
+    restorers.push(() => {
+      clickSpy.mockRestore();
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      HTMLCanvasElement.prototype.toBlob = origToBlob;
+      URL.createObjectURL = origCreateObjectURL;
+      // Downloads may schedule a delayed revoke; keep a harmless function.
+      URL.revokeObjectURL = origRevokeObjectURL ?? (() => {});
+      HTMLImageElement.prototype.decode = origDecode;
+      if (origSecure) Object.defineProperty(window, "isSecureContext", origSecure);
+      else delete (window as unknown as Record<string, unknown>)["isSecureContext"];
+      if (origClipboard) Object.defineProperty(navigator, "clipboard", origClipboard);
+      else delete (navigator as unknown as Record<string, unknown>)["clipboard"];
+      if (origClipboardItem === undefined) delete (globalThis as Record<string, unknown>)["ClipboardItem"];
+      else (globalThis as Record<string, unknown>)["ClipboardItem"] = origClipboardItem;
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    for (const restore of restorers.splice(0)) restore();
+  });
+
+  const tick = (ms = 0) =>
+    act(async () => {
+      await new Promise(r => setTimeout(r, ms));
+    });
+
+  const releaseNextBlob = () =>
+    act(async () => {
+      pendingBlobs.shift()?.();
+      await new Promise(r => setTimeout(r, 0));
+    });
+
+  const zipDownloads = () => anchorDownloads.filter(name => name.endsWith(".zip"));
+
+  async function loadImage(container: HTMLElement, inputLabel: string, canvasTestId: string) {
+    const input = container.querySelector(`input[aria-label="${inputLabel}"]`);
+    if (!(input instanceof HTMLInputElement)) throw new Error("file input missing");
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "photo.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const canvas = await screen.findByTestId(canvasTestId);
+    await tick();
+    return canvas as HTMLCanvasElement;
+  }
+
+  const ROUND_INPUT = "Upload image to round corners or circle crop";
+  const IG_INPUT = "Upload panoramic or grid image";
+  const ENCODE_ERROR = "Could not encode the tiles. Try JPG or fewer tiles.";
+
+  it(
+    "RoundCornersEditorV3: Copy does not repaint the preview canvas, but control changes do",
+    async () => {
+      const { container, unmount } = render(<RoundCornersEditorV3 />);
+      const canvas = await loadImage(container, ROUND_INPUT, "round-corners-canvas");
+      const previewDraws = () => contextCanvases.filter(c => c === canvas).length;
+      const afterLoad = previewDraws();
+      expect(afterLoad).toBeGreaterThanOrEqual(1);
+      const totalBeforeCopy = contextCanvases.length;
+
+      fireEvent.click(await screen.findByRole("button", { name: /Copy PNG/ }));
+      await screen.findByText("Copied");
+      await tick();
+      // The export path draws on an offscreen canvas; the preview canvas is untouched.
+      expect(contextCanvases.length).toBeGreaterThan(totalBeforeCopy);
+      expect(previewDraws()).toBe(afterLoad);
+
+      await waitFor(() => expect(screen.getByText("Copy PNG")).toBeInTheDocument(), { timeout: 3000 });
+      await tick();
+      expect(previewDraws()).toBe(afterLoad);
+
+      fireEvent.click(screen.getByText("32 px"));
+      await tick();
+      expect(previewDraws()).toBeGreaterThan(afterLoad);
+      unmount();
+    },
+    10000,
+  );
+
+  it(
+    "RoundCornersEditorV3: repeated Copy keeps Copied past the first timer and unmount clears the timer",
+    async () => {
+      const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+      const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+      const errorSpy = vi.spyOn(console, "error");
+      const copyTimers = () =>
+        setTimeoutSpy.mock.calls.flatMap((call, i) =>
+          (call as unknown[])[1] === 1800 ? [setTimeoutSpy.mock.results[i]!.value as unknown] : [],
+        );
+      try {
+        const { container, unmount } = render(<RoundCornersEditorV3 />);
+        await loadImage(container, ROUND_INPUT, "round-corners-canvas");
+
+        fireEvent.click(await screen.findByRole("button", { name: /Copy PNG/ }));
+        await screen.findByText("Copied");
+        await tick(1100);
+        expect(screen.getByText("Copied")).toBeInTheDocument();
+        const firstTimer = copyTimers().at(-1);
+        expect(firstTimer).toBeDefined();
+
+        fireEvent.click(screen.getByRole("button", { name: /Copied/ }));
+        await tick(1000);
+        // 2100 ms after the first click and 1000 ms after the second: the first timer was cleared.
+        expect(clearTimeoutSpy.mock.calls.some(call => call[0] === firstTimer)).toBe(true);
+        expect(screen.getByText("Copied")).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByText("Copy PNG")).toBeInTheDocument(), {
+          timeout: 2000,
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: /Copy PNG/ }));
+        await screen.findByText("Copied");
+        const pendingTimer = copyTimers().at(-1);
+        expect(pendingTimer).toBeDefined();
+        expect(pendingTimer).not.toBe(firstTimer);
+
+        unmount();
+        expect(clearTimeoutSpy.mock.calls.some(call => call[0] === pendingTimer)).toBe(true);
+        const errorsAtUnmount = errorSpy.mock.calls.length;
+        await tick(1900);
+        expect(errorSpy.mock.calls.length).toBe(errorsAtUnmount);
+      } finally {
+        setTimeoutSpy.mockRestore();
+        clearTimeoutSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    },
+    15000,
+  );
+
+  it("InstagramGridSplitterV3: switching 3×3 grid to Carousel mid-slice discards the run", async () => {
+    state.srcW = 3240;
+    state.srcH = 1350;
+    const { container, unmount } = render(<InstagramGridSplitterV3 />);
+    await loadImage(container, IG_INPUT, "ig-splitter-canvas");
+
+    fireEvent.click(screen.getByText("3:4 Profile Grid"));
+    await tick();
+    fireEvent.click(screen.getByTestId("ig-grid-3x3"));
+    await tick();
+    expect(screen.getByTestId("ig-slice-btn").textContent).toContain("Slice into 9 Individual Tiles");
+
+    blobMode = "manual";
+    fireEvent.click(screen.getByTestId("ig-download-zip"));
+    await tick();
+    expect(pendingBlobs.length).toBe(1);
+    expect(screen.getByTestId("ig-slice-btn")).toHaveAttribute("aria-disabled", "true");
+
+    await releaseNextBlob();
+    expect(sliceUrls.length).toBe(1);
+    expect(pendingBlobs.length).toBe(1);
+
+    fireEvent.click(screen.getByText("Seamless Carousel"));
+    await tick();
+    await releaseNextBlob();
+    await tick();
+
+    expect(pendingBlobs.length).toBe(0);
+    expect(screen.queryByTestId("ig-sliced-tiles")).toBeNull();
+    const sliceBtn = screen.getByTestId("ig-slice-btn");
+    expect(sliceBtn).not.toHaveAttribute("aria-disabled", "true");
+    expect(sliceBtn.textContent).toContain("Slice into 3 Individual Tiles");
+    expect(zipDownloads()).toEqual([]);
+    expect(sliceUrls.every(u => revokedUrls.has(u))).toBe(true);
+    unmount();
+  });
+
+  it("InstagramGridSplitterV3: unmounting mid-slice revokes every object URL of the aborted run", async () => {
+    state.srcW = 3240;
+    state.srcH = 1350;
+    const { container, unmount } = render(<InstagramGridSplitterV3 />);
+    await loadImage(container, IG_INPUT, "ig-splitter-canvas");
+
+    blobMode = "manual";
+    fireEvent.click(screen.getByTestId("ig-slice-btn"));
+    await tick();
+    await releaseNextBlob();
+    expect(sliceUrls.length).toBe(1);
+
+    unmount();
+    while (pendingBlobs.length > 0) await releaseNextBlob();
+    await tick();
+
+    expect(sliceUrls.length).toBe(1);
+    expect(sliceUrls.filter(u => revokedUrls.has(u)).length).toBe(sliceUrls.length);
+    expect(zipDownloads()).toEqual([]);
+  });
+
+  it("InstagramGridSplitterV3: a failed tile encode shows an error and never downloads a partial ZIP", async () => {
+    state.srcW = 3240;
+    state.srcH = 1350;
+    const { container, unmount } = render(<InstagramGridSplitterV3 />);
+    await loadImage(container, IG_INPUT, "ig-splitter-canvas");
+
+    blobMode = "null";
+    fireEvent.click(screen.getByTestId("ig-download-zip"));
+    expect(await screen.findByText(ENCODE_ERROR)).toHaveAttribute("role", "alert");
+    await tick();
+
+    expect(zipDownloads()).toEqual([]);
+    expect(screen.queryByTestId("ig-sliced-tiles")).toBeNull();
+    expect(sliceUrls).toEqual([]);
+    expect(screen.getByTestId("ig-slice-btn")).not.toHaveAttribute("aria-disabled", "true");
+    unmount();
+  });
+
+  it("InstagramGridSplitterV3: tile thumbnails use the tile spec aspect ratio inline", async () => {
+    state.srcW = 3240;
+    state.srcH = 1350;
+    const { container, unmount } = render(<InstagramGridSplitterV3 />);
+    await loadImage(container, IG_INPUT, "ig-splitter-canvas");
+
+    fireEvent.click(screen.getByText("3:4 Profile Grid"));
+    await tick();
+    fireEvent.click(screen.getByTestId("ig-slice-btn"));
+    const grid34 = await screen.findByTestId("ig-sliced-tiles");
+    const thumbs34 = Array.from(grid34.querySelectorAll("img"));
+    expect(thumbs34.length).toBe(9);
+    for (const img of thumbs34) {
+      expect(img.className).toBe("aspect-[4/5] w-full object-cover");
+      expect(img.style.aspectRatio).toBe("1080 / 1440");
+    }
+
+    // Positive control: with healthy tiles the ZIP downloads exactly once.
+    fireEvent.click(screen.getByTestId("ig-download-zip"));
+    await waitFor(() => expect(zipDownloads()).toEqual(["instagram-3x4-grid-3x3.zip"]));
+
+    fireEvent.click(screen.getByText("1:1 Legacy"));
+    await tick();
+    expect(screen.queryByTestId("ig-sliced-tiles")).toBeNull();
+    fireEvent.click(screen.getByTestId("ig-slice-btn"));
+    const grid11 = await screen.findByTestId("ig-sliced-tiles");
+    const thumbs11 = Array.from(grid11.querySelectorAll("img"));
+    expect(thumbs11.length).toBe(9);
+    for (const img of thumbs11) {
+      expect(img.className).toBe("aspect-[4/5] w-full object-cover");
+      expect(img.style.aspectRatio).toBe("1080 / 1080");
+    }
+    expect(screen.queryByText(ENCODE_ERROR)).toBeNull();
+    unmount();
   });
 });

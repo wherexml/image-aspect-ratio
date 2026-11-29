@@ -92,10 +92,14 @@ export function InstagramGridSplitterV3() {
 
   const [tiles, setTiles] = useState<GeneratedTile[]>([]);
   const [slicing, setSlicing] = useState<boolean>(false);
+  const [sliceError, setSliceError] = useState<string>("");
   const tileUrlsRef = useRef<string[]>([]);
+  // Bumped whenever a slice run must be abandoned (new run, parameter change, clear, unmount).
+  const sliceGenRef = useRef(0);
 
   useEffect(() => {
     return () => {
+      sliceGenRef.current++;
       tileUrlsRef.current.forEach(u => URL.revokeObjectURL(u));
       tileUrlsRef.current = [];
     };
@@ -235,27 +239,47 @@ export function InstagramGridSplitterV3() {
 
   // Clear generated tiles when parameters or image change so stale tiles aren't downloaded
   useEffect(() => {
+    sliceGenRef.current++;
     tileUrlsRef.current.forEach(u => URL.revokeObjectURL(u));
     tileUrlsRef.current = [];
     setTiles([]);
+    setSlicing(false);
+    setSliceError("");
   }, [loaded, mode, effectiveRatio, slideCount, gridRows, scaleMode, bgColor, format]);
 
   async function generateSlices(): Promise<GeneratedTile[]> {
     if (!loaded) return [];
+    // Starting a run cancels any older in-flight run (e.g. a Slice click followed by ZIP).
+    const gen = ++sliceGenRef.current;
+    setSliceError("");
     setSlicing(true);
+    const newUrls: string[] = [];
+    // Mobile Safari safe: reuse ONE single tile-sized offscreen canvas (1080×1350 or 1080×1440) sequentially!
+    const tileCanvas = document.createElement("canvas");
+    const cleanupRun = () => {
+      newUrls.forEach(u => URL.revokeObjectURL(u));
+      newUrls.length = 0;
+      tileCanvas.width = 0;
+      tileCanvas.height = 0;
+    };
+    const failRun = (): GeneratedTile[] => {
+      cleanupRun();
+      if (gen === sliceGenRef.current) {
+        setSliceError("Could not encode the tiles. Try JPG or fewer tiles.");
+        setSlicing(false);
+      }
+      return [];
+    };
     try {
       const out: GeneratedTile[] = [];
-      const newUrls: string[] = [];
       const totalTiles = rows * cols;
       const mime = format === "jpeg" ? "image/jpeg" : "image/png";
       const ext = format === "jpeg" ? "jpg" : "png";
 
-      // Mobile Safari safe: reuse ONE single tile-sized offscreen canvas (1080×1350 or 1080×1440) sequentially!
-      const tileCanvas = document.createElement("canvas");
       tileCanvas.width = tileSpec.w;
       tileCanvas.height = tileSpec.h;
       const tctx = tileCanvas.getContext("2d");
-      if (!tctx) return [];
+      if (!tctx) return failRun();
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -275,7 +299,13 @@ export function InstagramGridSplitterV3() {
           const blob = await new Promise<Blob | null>(res =>
             tileCanvas.toBlob(res, mime, format === "jpeg" ? 0.92 : undefined),
           );
-          if (!blob) continue;
+          if (gen !== sliceGenRef.current) {
+            // Abandoned run: release this run's resources and touch no React state.
+            cleanupRun();
+            return [];
+          }
+          // Never emit a partial set: one failed tile fails the whole run.
+          if (!blob || blob.size <= 0) return failRun();
           const previewUrl = URL.createObjectURL(blob);
           newUrls.push(previewUrl);
 
@@ -297,35 +327,58 @@ export function InstagramGridSplitterV3() {
         }
       }
 
+      if (gen !== sliceGenRef.current) {
+        cleanupRun();
+        return [];
+      }
       tileCanvas.width = 0;
       tileCanvas.height = 0;
       tileUrlsRef.current.forEach(u => URL.revokeObjectURL(u));
       tileUrlsRef.current = newUrls;
       setTiles(out);
-      return out;
-    } finally {
       setSlicing(false);
+      return out;
+    } catch {
+      if (gen !== sliceGenRef.current) {
+        cleanupRun();
+        return [];
+      }
+      return failRun();
+    } finally {
+      // An abandoned older run must not turn off `slicing` for a newer run.
+      if (gen === sliceGenRef.current) setSlicing(false);
     }
   }
 
   async function handleDownloadZip() {
     const ready = tiles.length > 0 ? tiles : await generateSlices();
     if (ready.length === 0) return;
-    const entries = await Promise.all(
-      ready.map(async t => ({
-        name: t.filename,
-        bytes: new Uint8Array(await t.blob.arrayBuffer()),
-      })),
-    );
-    const zipBlob = buildStoreZip(entries);
-    triggerBlobDownload(
-      zipBlob,
-      mode === "carousel"
-        ? `instagram-carousel-${cols}x-${effectiveRatio.replace(":", "x")}.zip`
-        : `instagram-3x4-grid-3x${rows}.zip`,
-    );
-    trackingRef.current.imageExport("zip");
+    const postGen = sliceGenRef.current;
+    try {
+      const entries = await Promise.all(
+        ready.map(async t => ({
+          name: t.filename,
+          bytes: new Uint8Array(await t.blob.arrayBuffer()),
+        })),
+      );
+      // Clearing or changing parameters during ZIP assembly must not trigger a stale download.
+      if (postGen !== sliceGenRef.current) return;
+      const zipBlob = buildStoreZip(entries);
+      triggerBlobDownload(
+        zipBlob,
+        mode === "carousel"
+          ? `instagram-carousel-${cols}x-${effectiveRatio.replace(":", "x")}.zip`
+          : `instagram-3x4-grid-3x${rows}.zip`,
+      );
+      trackingRef.current.imageExport("zip");
+    } catch {
+      if (postGen === sliceGenRef.current) {
+        setSliceError("Could not encode the tiles. Try JPG or fewer tiles.");
+      }
+    }
   }
+
+  const displayError = sliceError || inputError;
 
   return (
     <section
@@ -366,7 +419,9 @@ export function InstagramGridSplitterV3() {
         onTrySample={() => loadSample(false)}
         onClear={() => {
           setIsDemoSample(false);
+          sliceGenRef.current++;
           setTiles([]);
+          setSliceError("");
           clearImage();
         }}
         uploadTestId="ig-upload-btn"
@@ -402,9 +457,9 @@ export function InstagramGridSplitterV3() {
                     : "Upload in chronological order: Slide 1 → Slide 2 → Slide 3."
                   : "Profile grids stack newest top-left: upload Post #1 (bottom-right) first and finish with top-left!"}
               </p>
-              {inputError && (
+              {displayError && (
                 <p role="alert" className="mt-2 text-xs font-medium text-destructive">
-                  {inputError}
+                  {displayError}
                 </p>
               )}
             </div>
@@ -433,6 +488,7 @@ export function InstagramGridSplitterV3() {
                       src={tile.previewUrl}
                       alt=""
                       className="aspect-[4/5] w-full object-cover"
+                      style={{ aspectRatio: `${tileSpec.w} / ${tileSpec.h}` }}
                     />
                     <div className="flex items-center justify-between px-2 py-1.5 text-[11px] font-semibold">
                       <span className="num">
