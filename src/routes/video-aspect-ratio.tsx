@@ -46,12 +46,12 @@ const FEATURES: readonly V3FeatureItem[] = [
   {
     title: "UHD 4K (16:9) vs. DCI 4K (256:135)",
     description:
-      "Distinguishes broadcast 3840 × 2160 (exact 16:9) from cinema DCI 4096 × 2160 (256:135 ≈ 1.90:1) so timelines never get unexpected 2 px bars.",
+      "Distinguishes broadcast 3840 × 2160 (exact 16:9) from cinema DCI 4096 × 2160 (256:135 ≈ 1.90:1). Placed inside a 3840 × 2160 UHD timeline, DCI 4K leaves 67.5 px letterbox bars top and bottom (33.75 px on a 1920 × 1080 timeline) unless cropped to fill.",
   },
   {
     title: "Even-Pixel Codec Guidance",
     description:
-      "Highlights resolutions divisible by 2, 8, or 16 for clean H.264, HEVC, ProRes, and AV1 macroblock encoding without chroma subsampling glitches.",
+      "Shows exact power-of-two divisibility badges (÷16, ÷8, ÷4, ÷2 or odd) for whole-pixel scaled frames and suggests the nearest even frame when a dimension is odd.",
   },
   {
     title: "Square-Pixel Clarity (PAR 1.0)",
@@ -76,7 +76,7 @@ const VIDEO_STANDARDS_TABLE = [
     standard: "Vertical Social HD / 4K",
     pixels: "1080 × 1920 / 2160 × 3840",
     ratio: "9:16 (0.5625:1)",
-    notes: "TikTok, Instagram Reels, YouTube Shorts (34% covered by app UI chrome)",
+    notes: "TikTok, Instagram Reels, and YouTube Shorts; verify overlay margins in Safe Zone Checker",
   },
   {
     standard: "DCI 4K Cinema Native",

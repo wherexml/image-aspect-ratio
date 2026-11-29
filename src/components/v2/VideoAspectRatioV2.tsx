@@ -20,9 +20,18 @@ import {
   roundFrac,
   simplifyRatio,
   solve,
+  type ParseResult,
 } from "@/lib/ratio";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { copyTextSafe } from "@/lib/v2-clipboard";
+import {
+  SIM_CANVASES,
+  computeExportDivisibility,
+  computeFillMetrics,
+  computeFitMetrics,
+  describeFill,
+  describeFit,
+} from "@/lib/video-fit";
 
 type FitMode = "contain" | "cover";
 
@@ -33,7 +42,11 @@ const VIDEO_PRESETS = [
   { id: "4:3", label: "4:3", w: "4", h: "3", defaultW: "1440", defaultH: "1080" },
   { id: "4:5", label: "4:5", w: "4", h: "5", defaultW: "1080", defaultH: "1350" },
   { id: "1:1", label: "1:1", w: "1", h: "1", defaultW: "1080", defaultH: "1080" },
-  { id: "2.39:1", label: "2.39:1", w: "239", h: "100", defaultW: "2048", defaultH: "858" },
+  // 1920 × 804 reduces to 160:67 (≈ 2.388:1), the common web delivery size labeled 2.39:1.
+  { id: "2.39:1", label: "2.39:1", w: "160", h: "67", defaultW: "1920", defaultH: "804" },
+  { id: "dci-4k", label: "DCI 4K", w: "256", h: "135", defaultW: "4096", defaultH: "2160" },
+  { id: "1.85:1", label: "1.85:1", w: "37", h: "20", defaultW: "1998", defaultH: "1080" },
+  { id: "3:2", label: "3:2", w: "3", h: "2", defaultW: "6000", defaultH: "4000" },
 ] as const;
 
 const RESOLUTION_SHORTCUTS = [
@@ -47,6 +60,22 @@ const SCREENS = [
   { id: "display", w: 16, h: 9, title: "On a widescreen display", device: "monitor" as const, base: 310 },
   { id: "phone", w: 9, h: 16, title: "Same video on a vertical phone", device: "phone" as const, base: 236 },
 ] as const;
+
+function exactScreenReadout(
+  id: keyof typeof SIM_CANVASES,
+  fit: FitMode,
+  w: ParseResult,
+  h: ParseResult,
+): { readout: string; visiblePercent: string } | null {
+  if (!w.ok || !h.ok) return null;
+  const canvas = SIM_CANVASES[id];
+  if (fit === "contain") {
+    const metrics = computeFitMetrics(w.value, h.value, canvas.w, canvas.h);
+    return { readout: describeFit(metrics), visiblePercent: metrics.visiblePercent };
+  }
+  const metrics = computeFillMetrics(w.value, h.value, canvas.w, canvas.h);
+  return { readout: describeFill(metrics), visiblePercent: metrics.visiblePercent };
+}
 
 export function VideoAspectRatioV2() {
   const [srcW, setSrcW] = useState("1920");
@@ -97,14 +126,23 @@ export function VideoAspectRatioV2() {
     const roundedKnown = roundFrac(parsedTarget.value);
     const outW = knownSide === "width" ? roundedKnown : roundedOther;
     const outH = knownSide === "width" ? roundedOther : roundedKnown;
+    const exactW = knownSide === "width" ? parsedTarget.value : solved;
+    const exactH = knownSide === "width" ? solved : parsedTarget.value;
     return {
       width: outW,
       height: outH,
       exact: isInteger(solved) && isInteger(parsedTarget.value),
       copy: `${outW} × ${outH}`,
       formatted: `${fmtInt(outW)} × ${fmtInt(outH)} px`,
+      // Display only: never written back to the inputs.
+      divisibility:
+        pw.ok && ph.ok && outW > 0n && outH > 0n
+          ? computeExportDivisibility(pw.value, ph.value, exactW, exactH, outW, outH, parsedTarget.value)
+          : null,
     };
-  }, [sourceInfo, parsedTarget, knownSide]);
+  }, [sourceInfo, parsedTarget, knownSide, pw, ph]);
+
+  const divisibility = solvedTarget?.divisibility ?? null;
 
   const trackingSignature = solvedTarget
     ? `${srcW}x${srcH}:${knownSide}:${targetPx}:${fit}:${solvedTarget.copy}`
@@ -170,7 +208,7 @@ export function VideoAspectRatioV2() {
             const ch = !ratio || (fit === "contain" ? !isWide : isWide) ? 100 : (target / ratio) * 100;
             const empty = Boolean(ratio && !exact && fit === "contain");
             const emptyPercent = (100 - (isWide ? ch : cw)) / 2;
-            const visible = ratio ? Math.min(ratio / target, target / ratio) * 100 : 0;
+            const screenMetrics = exactScreenReadout(id, fit, pw, ph);
 
             const summary = !ratio
               ? "Enter valid dimensions"
@@ -180,13 +218,15 @@ export function VideoAspectRatioV2() {
                   ? `Whole video visible · ${isWide ? "space above & below" : "space on both sides"}`
                   : `Fills screen · ${isWide ? "left & right" : "top & bottom"} cropped`;
 
-            const detail = !ratio
+            const detail = !ratio || !screenMetrics
               ? "Waiting for positive width & height."
               : exact
                 ? "Source and screen have the same ratio."
                 : fit === "contain"
-                  ? `No cropping · ${Math.min(99.9, visible).toFixed(1)}% of screen covered`
-                  : `${Math.min(99.9, visible).toFixed(1)}% of source area visible`;
+                  ? `No cropping · ${screenMetrics.visiblePercent} of screen covered`
+                  : `${screenMetrics.visiblePercent} of source area visible`;
+
+            const readout = screenMetrics?.readout ?? null;
 
             return (
               <article
@@ -259,6 +299,14 @@ export function VideoAspectRatioV2() {
                 <div className="v2-mp-foot">
                   <p className="text-xs font-semibold text-foreground">{summary}</p>
                   <p className="text-xs text-muted-foreground">{detail}</p>
+                  {readout && (
+                    <p
+                      className="num min-w-0 break-words text-xs font-medium text-foreground"
+                      data-testid={`v2-sim-${id}-readout`}
+                    >
+                      {readout}
+                    </p>
+                  )}
                 </div>
               </article>
             );
@@ -335,13 +383,13 @@ export function VideoAspectRatioV2() {
             aria-labelledby="v2-vid-presets-lbl"
             value={sourceInfo?.matchedId ?? ""}
             onValueChange={handleSelectPreset}
-            className="grid grid-cols-4 gap-1.5"
+            className="grid grid-cols-3 gap-1.5 sm:grid-cols-4"
           >
             {VIDEO_PRESETS.map(p => (
               <Radio
                 key={p.id}
                 value={p.id}
-                className="v2-pill-radio num"
+                className="v2-pill-radio num min-w-0"
                 data-testid={`v2-video-opt-${p.id}`}
               >
                 {p.label}
@@ -464,9 +512,24 @@ export function VideoAspectRatioV2() {
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 {solvedTarget ? (solvedTarget.exact ? "Scaled frame · exact" : "Scaled frame · rounded") : "Scaled frame"}
               </p>
-              <p className="num mt-0.5 text-lg font-bold text-foreground">
+              <p className="num mt-0.5 break-all text-lg font-bold text-foreground">
                 {solvedTarget ? solvedTarget.formatted : "—"}
               </p>
+              {divisibility && (divisibility.widthLabel || divisibility.heightLabel) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="v2-video-divisibility">
+                  {divisibility.widthLabel && <span className="v2-mp-chip num">W {divisibility.widthLabel}</span>}
+                  {divisibility.heightLabel && <span className="v2-mp-chip num">H {divisibility.heightLabel}</span>}
+                </div>
+              )}
+              {divisibility?.evenSuggestion && (
+                <p
+                  className="num mt-1.5 break-words text-xs text-muted-foreground"
+                  data-testid="v2-video-even-suggestion"
+                >
+                  Nearest even frame: {fmtInt(divisibility.evenSuggestion.width)} ×{" "}
+                  {fmtInt(divisibility.evenSuggestion.height)} px (for 4:2:0 encoders)
+                </p>
+              )}
             </div>
 
             <Button

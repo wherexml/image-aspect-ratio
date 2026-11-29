@@ -39,6 +39,18 @@ Only these categorical parameters are sent. Input dimensions, ratios, image byte
 
 `/make-image-square` keeps its existing `sq_<px>` keys.
 
+### Video preset keys (`video`)
+
+`preset_select` `preset` values sent by `/video-aspect-ratio` (`calculation_mode: solve`) form a bounded set. No event names, parameters or GA4 dimensions were added, and the `tool_complete` signature is unchanged.
+
+| Key | When |
+| --- | --- |
+| Ratio id (`16:9`, `9:16`, `21:9`, `4:3`, `4:5`, `1:1`, `2.39:1`) | An existing source format preset is selected. `2.39:1` now loads 1920 × 804 (160:67); the key is unchanged. |
+| `dci-4k`, `1.85:1`, `3:2` | New source format presets: DCI 4K 4096 × 2160 (256:135), flat 1998 × 1080 (37:20) and open gate 6000 × 4000 (3:2). |
+| `res_<long edge>` (`res_1280`, `res_1920`, `res_2560`, `res_3840`) | A resolution shortcut is clicked (unchanged). |
+
+The new keys are sent from the next deployed build; `ANALYTICS_UI_VER` is bumped at release, not in this source change.
+
 `imageExport` local signatures (in-memory deduplication only, never transmitted) are `format:WxH` for a single download, unchanged and without quality, and `zip:<n>:<format>` (for example `zip:6:webp`) for a social pack. Each distinct signature produces at most one `tool_complete` with `task_type: image_export` per mounted tool. Quality values, encoded byte sizes, filenames and dimensions are not sent.
 
 ## Developer checks

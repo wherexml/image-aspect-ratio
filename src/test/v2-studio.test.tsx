@@ -149,6 +149,111 @@ describe("V2 Suite (V1 workflow preserved, controls on right, @ui-sdk/react UI)"
       await new Promise(r => setTimeout(r, 0));
     });
     assertAllSnapshotControlsNamed();
+
+    const isChecked = (el: HTMLElement) =>
+      el.getAttribute("aria-checked") === "true" ||
+      (el as HTMLInputElement).checked === true;
+    const checkedPresets = () =>
+      Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="v2-video-opt-"]'))
+        .filter(isChecked)
+        .map(el => el.getAttribute("data-testid"));
+    const text = (id: string) => screen.getByTestId(id).textContent ?? "";
+
+    // Fixed and new presets: selection, exact Fit readouts and divisibility badges.
+    fireEvent.click(screen.getByTestId("v2-video-mode-fit"));
+    const presetCases = [
+      {
+        id: "2.39:1",
+        badge: "160:67",
+        display: "1920 × 804 px · 138 px bars top & bottom",
+        summary: "1,920 × 804 px",
+        chips: ["W ÷16", "H ÷4"],
+      },
+      {
+        id: "dci-4k",
+        badge: "256:135",
+        display: "1920 × 1012.5 px · 33.75 px bars top & bottom (rounded · 1012 px even)",
+        summary: "4,096 × 2,160 px",
+        chips: ["W ÷16", "H ÷16"],
+      },
+      {
+        id: "1.85:1",
+        badge: "37:20",
+        display: "1920 × ≈ 1037.84 px · ≈ 21.08 px bars top & bottom (rounded · 1038 px even)",
+        summary: "1,998 × 1,080 px",
+        chips: ["W ÷2", "H ÷8"],
+      },
+      {
+        id: "3:2",
+        badge: "3:2",
+        display: "1620 × 1080 px · 150 px bars left & right",
+        summary: "6,000 × 4,000 px",
+        chips: ["W ÷16", "H ÷16"],
+      },
+    ];
+    for (const c of presetCases) {
+      fireEvent.click(screen.getByTestId(`v2-video-opt-${c.id}`));
+      expect(checkedPresets()).toEqual([`v2-video-opt-${c.id}`]);
+      expect(text("v2-video-ratio-badge")).toBe(c.badge);
+      expect(text("v2-sim-display-readout")).toBe(c.display);
+      expect(text("v2-video-solved-summary")).toContain(c.summary);
+      for (const chip of c.chips) expect(text("v2-video-divisibility")).toContain(chip);
+      expect(screen.queryByTestId("v2-video-even-suggestion")).toBeNull();
+    }
+
+    // Fill readouts are in source pixels with exact BigInt retention percentages.
+    fireEvent.click(screen.getByTestId("v2-video-mode-fill"));
+    expect(text("v2-sim-phone-readout")).toBe("2250 × 4000 px kept · 1875 px cropped each side");
+    expect(text("v2-sim-phone")).toContain("37.5% of source area visible");
+    fireEvent.click(screen.getByTestId("v2-video-opt-16:9"));
+    expect(text("v2-sim-phone-readout")).toBe(
+      "607.5 × 1080 px kept · 656.25 px cropped each side (rounded · 608 px even)",
+    );
+    expect(text("v2-sim-phone")).toContain("31.64% of source area visible");
+    expect(text("v2-sim-display-readout")).toBe("Full source kept · no crop");
+    fireEvent.click(screen.getByTestId("v2-video-mode-fit"));
+    expect(text("v2-sim-display-readout")).toBe("1920 × 1080 px · exact fit (no bars)");
+    expect(text("v2-sim-phone-readout")).toBe(
+      "1080 × 607.5 px · 656.25 px bars top & bottom (rounded · 608 px even)",
+    );
+    expect(screen.getByTestId("v2-sim-display").getAttribute("aria-live")).toBeNull();
+    expect(screen.getByTestId("v2-sim-phone").getAttribute("aria-live")).toBeNull();
+
+    // Swap orientation moves the selection cleanly.
+    const swap = screen.getByLabelText("Swap video orientation");
+    fireEvent.click(swap);
+    expect(checkedPresets()).toEqual(["v2-video-opt-9:16"]);
+    fireEvent.click(screen.getByTestId("v2-video-opt-3:2"));
+    fireEvent.click(swap);
+    expect(checkedPresets()).toEqual([]);
+    expect(text("v2-video-ratio-badge")).toBe("2:3");
+
+    // Decimal source OR decimal target input hides badges and never renders NaN.
+    fireEvent.click(screen.getByTestId("v2-video-opt-16:9"));
+    fireEvent.input(screen.getByTestId("v2-video-src-w"), { target: { value: "1920.5" } });
+    expect(screen.queryByTestId("v2-video-divisibility")).toBeNull();
+    expect(screen.queryByTestId("v2-video-even-suggestion")).toBeNull();
+    expect(text("v2-sim-display-readout")).toBe("1920 × ≈ 1079.72 px · ≈ 0.14 px bars top & bottom (rounded · 1080 px even)");
+    expect(container.textContent).not.toContain("NaN");
+
+    // 1 × 2 integer source with fractional target 1920.5 produces exact integer height 3841,
+    // but must still hide divisibility badges and even suggestion.
+    fireEvent.input(screen.getByTestId("v2-video-src-w"), { target: { value: "1" } });
+    fireEvent.input(screen.getByTestId("v2-video-src-h"), { target: { value: "2" } });
+    fireEvent.input(screen.getByTestId("v2-video-target-px"), { target: { value: "1920.5" } });
+    expect(screen.queryByTestId("v2-video-divisibility")).toBeNull();
+    expect(screen.queryByTestId("v2-video-even-suggestion")).toBeNull();
+
+    // Odd scaled export: display-only nearest-even suggestion; inputs are untouched.
+    fireEvent.click(screen.getByTestId("v2-video-opt-16:9"));
+    fireEvent.input(screen.getByTestId("v2-video-target-px"), { target: { value: "560" } });
+    expect(text("v2-video-solved-summary")).toContain("560 × 315 px");
+    expect(text("v2-video-divisibility")).toContain("W ÷16");
+    expect(text("v2-video-divisibility")).toContain("H odd");
+    expect(text("v2-video-even-suggestion")).toBe("Nearest even frame: 560 × 316 px (for 4:2:0 encoders)");
+    expect((screen.getByTestId("v2-video-target-px") as HTMLInputElement).value).toBe("560");
+    expect((screen.getByTestId("v2-video-src-w") as HTMLInputElement).value).toBe("1920");
+    expect((screen.getByTestId("v2-video-src-h") as HTMLInputElement).value).toBe("1080");
   });
 
   it("renders AspectRatioCalculatorV2 with canvas on left and flat SegmentedControl modes on right", async () => {
