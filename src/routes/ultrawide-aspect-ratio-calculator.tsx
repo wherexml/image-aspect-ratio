@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AspectRatioCalculatorV2 } from "@/components/v2/AspectRatioCalculatorV2";
+import { ScreenSizeCalculator } from "@/components/v3/ScreenSizeCalculator";
 import { V3PageShell } from "@/components/v3/V3PageShell";
+import { ULTRAWIDE_SCREEN_ROWS } from "@/lib/screen-size";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 import {
   PROPORTION_STRIP,
@@ -12,6 +14,29 @@ import {
 const TITLE = "Ultrawide Aspect Ratio Calculator — True Pixel Ratios & 21:9";
 const DESCRIPTION =
   "Free ultrawide aspect ratio calculator. Scale 3440×1440, 2560×1080 and other resolutions using exact ratios, or compare strict 21:9.";
+
+const ULTRAWIDE_FAQS: readonly { question: string; answer: string }[] = [
+  {
+    question: "How tall is a 34-inch ultrawide compared with a 27-inch 16:9 monitor?",
+    answer:
+      "A 34-inch 3440 × 1440 (43:18) panel is about 31.36 in wide and 13.13 in tall. A 27-inch 16:9 panel is about 23.53 × 13.24 in, so the two are within about 0.11 in of each other in height while the ultrawide is about 7.83 in wider.",
+  },
+  {
+    question: "How large is a 16:9 video on a 34-inch ultrawide?",
+    answer:
+      "At full height it is about 23.34 in wide, with bars of about 4.01 in on each side. The picture is the same size as a 16:9 screen with a diagonal of about 26.78 in.",
+  },
+  {
+    question: "How wide is a 49-inch 32:9 super ultrawide?",
+    answer:
+      "A 49-inch 5120 × 1440 (32:9) panel is about 47.17 in wide and 13.27 in tall (119.8 × 33.7 cm). A 16:9 picture at full height takes half the panel width, about 23.58 in, like a 27.06-inch 16:9 screen.",
+  },
+  {
+    question: "Do these sizes account for curved panels, bezels or stands?",
+    answer:
+      "No. They are flat-rectangle geometry from the nominal diagonal and the pixel ratio. Curvature, bezels and the stand change the outside dimensions, so check the manufacturer's drawing before measuring a desk.",
+  },
+];
 
 /** Prefix rounded values with an approximation sign; exact values stay plain. */
 const px = (value: string, exact: boolean) => `${exact ? "" : "≈ "}${value} px`;
@@ -29,6 +54,19 @@ const DQHD = specFor("5120 × 1440");
 
 const proseLinkClass =
   "font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground";
+
+const ULTRAWIDE_CALC_SCOPE_CSS = `@media (max-width: 1023.98px) {
+  [data-scope="ultrawide-calc"] section[aria-label="Calculator"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-scope="ultrawide-calc"] section[aria-label="Calculator"] > * {
+    min-width: 0;
+  }
+  [data-scope="ultrawide-calc"] .v2-calc-box {
+    max-width: clamp(160px, calc(100vw - 170px), 390px);
+    max-height: calc(clamp(160px, calc(100vw - 170px), 390px) * 18 / 43);
+  }
+}`;
 
 const ULTRAWIDE_RELATED_TOOLS = [
   {
@@ -65,9 +103,10 @@ const ULTRAWIDE_RELATED_TOOLS = [
 
 export const Route = createFileRoute("/ultrawide-aspect-ratio-calculator")({
   head: () => ({
-    scripts: seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-29"),
+    scripts: seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-29", ULTRAWIDE_FAQS),
     meta: previewSeoMeta(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator"),
     links: seoLinks("/ultrawide-aspect-ratio-calculator"),
+    styles: [{ children: ULTRAWIDE_CALC_SCOPE_CSS }],
   }),
   component: UltrawidePage,
 });
@@ -85,7 +124,9 @@ function UltrawidePage() {
         description: "Scale using your screen’s actual pixel ratio, or choose strict 21:9.",
       }}
     >
-      <AspectRatioCalculatorV2 variant="ultrawide" />
+      <div data-scope="ultrawide-calc">
+        <AspectRatioCalculatorV2 variant="ultrawide" />
+      </div>
 
       <section className="mt-12 space-y-4" aria-labelledby="ultrawide-real-ratios">
         <h2 id="ultrawide-real-ratios" className="font-display text-2xl font-bold">
@@ -228,6 +269,80 @@ function UltrawidePage() {
         </div>
       </section>
 
+      <section className="mt-12 space-y-4" aria-labelledby="ultrawide-screen-size">
+        <h2 id="ultrawide-screen-size" className="font-display text-2xl font-bold">
+          Ultrawide screen size in inches and centimetres
+        </h2>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Width and height follow from the diagonal and the exact pixel ratio, for the visible flat
+          panel only. The 16:9 columns show a 16:9 picture at full screen height and the 16:9 screen
+          with the same picture size. For standard monitors and TVs, see{" "}
+          <Link to="/16-9-aspect-ratio-calculator" className={proseLinkClass}>
+            16:9 screen sizes by diagonal
+          </Link>
+          .
+        </p>
+        <ScreenSizeCalculator
+          tool="ultrawide"
+          defaultDiagonal="34"
+          ratios={[
+            { id: "43:18", label: "43:18", note: "3440 × 1440", w: 43, h: 18 },
+            { id: "64:27", label: "64:27", note: "2560 × 1080, 5120 × 2160", w: 64, h: 27 },
+            { id: "12:5", label: "12:5", note: "3840 × 1600", w: 12, h: 5 },
+            { id: "32:9", label: "32:9", note: "5120 × 1440", w: 32, h: 9 },
+            { id: "7:3", label: "7:3", note: "Strict 21:9", w: 7, h: 3 },
+          ]}
+        />
+        <div
+          className="v3-table-wrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          tabIndex={0}
+          role="region"
+          aria-labelledby="ultrawide-screen-size"
+        >
+          <table className="v3-table">
+            <caption className="caption-bottom px-4 py-3 text-left text-xs text-muted-foreground">
+              Nominal diagonal; actual panel dimensions vary slightly by manufacturer.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" className="whitespace-nowrap">Panel</th>
+                <th scope="col" className="whitespace-nowrap">Ratio</th>
+                <th scope="col" className="whitespace-nowrap">Nominal diagonal</th>
+                <th scope="col" className="whitespace-nowrap">Size (in)</th>
+                <th scope="col" className="whitespace-nowrap">Size (cm)</th>
+                <th scope="col" className="whitespace-nowrap">16:9 picture width</th>
+                <th scope="col" className="whitespace-nowrap">Bar each side</th>
+                <th scope="col" className="whitespace-nowrap">Same as 16:9 screen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ULTRAWIDE_SCREEN_ROWS.map(row => (
+                <tr key={row.resolution}>
+                  <th scope="row" className="num whitespace-nowrap py-2.5 pr-3 text-left font-medium text-foreground">
+                    {row.resolution}{" "}
+                    <span className="text-muted-foreground">{row.panelClass}</span>
+                  </th>
+                  <td className="num whitespace-nowrap">{row.exactRatio}</td>
+                  <td className="num whitespace-nowrap">{row.nominalDiagonalIn} in</td>
+                  <td className="num whitespace-nowrap font-semibold text-foreground">
+                    {row.widthIn} × {row.heightIn} in
+                  </td>
+                  <td className="num whitespace-nowrap">
+                    {row.widthCm} × {row.heightCm} cm
+                  </td>
+                  <td className="num whitespace-nowrap">{row.pictureWidthIn} in</td>
+                  <td className="num whitespace-nowrap">
+                    {row.barEachSideIn} in{" "}
+                    <span className="text-muted-foreground">({row.barEachSideCm} cm)</span>
+                  </td>
+                  <td className="num whitespace-nowrap">{row.equivalentDiagonalIn} in</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section className="mt-12 space-y-4" aria-labelledby="ultrawide-is-3440-21-9">
         <h2 id="ultrawide-is-3440-21-9" className="font-display text-2xl font-bold">
           Is 3440 × 1440 really 21:9?
@@ -267,6 +382,41 @@ function UltrawidePage() {
           </Link>
           .
         </p>
+      </section>
+
+      <section className="mt-12 space-y-4" aria-labelledby="ultrawide-questions">
+        <h2 id="ultrawide-questions" className="font-display text-2xl font-bold">
+          Ultrawide screen size questions
+        </h2>
+        <div className="max-w-3xl">
+          {[
+            {
+              question: "How tall is a 34-inch ultrawide compared with a 27-inch 16:9 monitor?",
+              answer:
+                "A 34-inch 3440 × 1440 (43:18) panel is about 31.36 in wide and 13.13 in tall. A 27-inch 16:9 panel is about 23.53 × 13.24 in, so the two are within about 0.11 in of each other in height while the ultrawide is about 7.83 in wider.",
+            },
+            {
+              question: "How large is a 16:9 video on a 34-inch ultrawide?",
+              answer:
+                "At full height it is about 23.34 in wide, with bars of about 4.01 in on each side. The picture is the same size as a 16:9 screen with a diagonal of about 26.78 in.",
+            },
+            {
+              question: "How wide is a 49-inch 32:9 super ultrawide?",
+              answer:
+                "A 49-inch 5120 × 1440 (32:9) panel is about 47.17 in wide and 13.27 in tall (119.8 × 33.7 cm). A 16:9 picture at full height takes half the panel width, about 23.58 in, like a 27.06-inch 16:9 screen.",
+            },
+            {
+              question: "Do these sizes account for curved panels, bezels or stands?",
+              answer:
+                "No. They are flat-rectangle geometry from the nominal diagonal and the pixel ratio. Curvature, bezels and the stand change the outside dimensions, so check the manufacturer's drawing before measuring a desk.",
+            },
+          ].map(q => (
+            <details key={q.question} className="border-b py-4">
+              <summary className="cursor-pointer text-sm font-semibold leading-6">{q.question}</summary>
+              <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{q.answer}</p>
+            </details>
+          ))}
+        </div>
       </section>
 
       <section

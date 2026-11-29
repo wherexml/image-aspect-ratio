@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AspectRatioCalculatorV2 } from "@/components/v2/AspectRatioCalculatorV2";
+import { ScreenSizeCalculator } from "@/components/v3/ScreenSizeCalculator";
 import { V3PageShell } from "@/components/v3/V3PageShell";
+import { SIXTEEN_NINE_SCREEN_ROWS } from "@/lib/screen-size";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 import { NEAR_SIXTEEN_NINE_SPECS, SIXTEEN_NINE_SPECS } from "@/lib/sixteen-nine-specs";
 
@@ -8,6 +10,29 @@ const PATH = "/16-9-aspect-ratio-calculator";
 const TITLE = "16:9 Aspect Ratio Calculator — Width & Height in Pixels";
 const DESCRIPTION =
   "Enter a width or height to get the matching 16:9 size in whole pixels, with exact and rounded results. Apply 720p, 1080p, 1440p or 4K in one click.";
+
+const SIXTEEN_NINE_FAQS: readonly { question: string; answer: string }[] = [
+  {
+    question: "How wide and tall is a 27-inch 16:9 monitor?",
+    answer:
+      "A 27-inch 16:9 screen is about 23.53 in wide and 13.24 in tall (59.8 × 33.6 cm). These figures cover the visible panel only, worked out from the diagonal; bezels and stands add to the outside size.",
+  },
+  {
+    question: "How big is a 120-inch 16:9 projector screen?",
+    answer:
+      "A 120-inch 16:9 image is about 104.59 in wide and 58.83 in tall (265.7 × 149.4 cm). A 100-inch image is about 87.16 × 49.03 in (221.4 × 124.5 cm).",
+  },
+  {
+    question: "How do I calculate 16:9 width and height from a diagonal?",
+    answer:
+      "Multiply the diagonal by 16 ÷ √337 for the width and by 9 ÷ √337 for the height, where √337 ≈ 18.3576 comes from 16² + 9². That is about 0.8716 and 0.4903 of the diagonal. Multiply inches by 2.54 for centimetres.",
+  },
+  {
+    question: "Does a 16:9 screen's size in inches depend on its resolution?",
+    answer:
+      "No. A 27-inch 16:9 panel has the same physical width and height at 1920 × 1080 or 3840 × 2160. Resolution changes pixel density, not the shape or size of the panel.",
+  },
+];
 
 const proseLinkClass =
   "font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground";
@@ -63,7 +88,7 @@ const SIXTEEN_NINE_RELATED_TOOLS = [
 
 export const Route = createFileRoute("/16-9-aspect-ratio-calculator")({
   head: () => ({
-    scripts: seoScripts(TITLE, DESCRIPTION, PATH, true, "2026-11-29"),
+    scripts: seoScripts(TITLE, DESCRIPTION, PATH, true, "2026-11-29", SIXTEEN_NINE_FAQS),
     meta: previewSeoMeta(TITLE, DESCRIPTION, PATH),
     links: seoLinks(PATH),
     styles: [{ children: SIXTEEN_NINE_CALC_SCOPE_CSS }],
@@ -123,6 +148,54 @@ function SixteenNinePage() {
           Every listed resolution reduces to exactly 16:9. Megapixels are rounded to two decimals.
           The Width and Height columns show the highest power-of-two factor up to 16 (÷16, ÷8, ÷4,
           ÷2, or odd).
+        </p>
+      </section>
+
+      <section className="mt-12 space-y-4" aria-labelledby="sixteen-nine-screen-size">
+        <h2 id="sixteen-nine-screen-size" className="font-display text-2xl font-bold">
+          16:9 screen size in inches and centimetres
+        </h2>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          A 16:9 screen’s width and height follow from its diagonal alone: about 0.8716 and 0.4903
+          of the diagonal. The figures cover the visible panel only; bezels and stands add to the
+          outside size.
+        </p>
+        <ScreenSizeCalculator
+          tool="16_9"
+          ratios={[{ id: "16:9", label: "16:9", w: 16, h: 9 }]}
+          defaultDiagonal="27"
+        />
+        <div className={tableWrapClass} tabIndex={0} role="region" aria-labelledby="sixteen-nine-screen-size">
+          <table className="v3-table">
+            <thead>
+              <tr>
+                <th scope="col" className="whitespace-nowrap">Diagonal</th>
+                <th scope="col" className="whitespace-nowrap">Width (in)</th>
+                <th scope="col" className="whitespace-nowrap">Height (in)</th>
+                <th scope="col" className="whitespace-nowrap">Width (cm)</th>
+                <th scope="col" className="whitespace-nowrap">Height (cm)</th>
+                <th scope="col" className="whitespace-nowrap">Area (sq in)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SIXTEEN_NINE_SCREEN_ROWS.map(row => (
+                <tr key={row.diagonalIn}>
+                  <th scope="row" className="num whitespace-nowrap py-2.5 pr-3 text-left font-medium text-foreground">
+                    {row.diagonalIn} in
+                  </th>
+                  <td className="num whitespace-nowrap font-semibold text-foreground">{row.widthIn}</td>
+                  <td className="num whitespace-nowrap font-semibold text-foreground">{row.heightIn}</td>
+                  <td className="num whitespace-nowrap">{row.widthCm}</td>
+                  <td className="num whitespace-nowrap">{row.heightCm}</td>
+                  <td className="num whitespace-nowrap">{row.areaSqIn}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="max-w-3xl text-xs text-muted-foreground">
+          Flat 16:9 rectangle geometry. Inches are rounded to two decimals and centimetres to one;
+          1 in = 2.54 cm exactly.
         </p>
       </section>
 
@@ -207,6 +280,41 @@ function SixteenNinePage() {
           back to 1080. When choosing a custom export or proxy size, picking dimensions divisible
           by 16 on both axes aligns with common 16 × 16 block grids without internal padding.
         </p>
+      </section>
+
+      <section className="mt-12 space-y-4" aria-labelledby="sixteen-nine-questions">
+        <h2 id="sixteen-nine-questions" className="font-display text-2xl font-bold">
+          16:9 screen size questions
+        </h2>
+        <div className="max-w-3xl">
+          {[
+            {
+              question: "How wide and tall is a 27-inch 16:9 monitor?",
+              answer:
+                "A 27-inch 16:9 screen is about 23.53 in wide and 13.24 in tall (59.8 × 33.6 cm). These figures cover the visible panel only, worked out from the diagonal; bezels and stands add to the outside size.",
+            },
+            {
+              question: "How big is a 120-inch 16:9 projector screen?",
+              answer:
+                "A 120-inch 16:9 image is about 104.59 in wide and 58.83 in tall (265.7 × 149.4 cm). A 100-inch image is about 87.16 × 49.03 in (221.4 × 124.5 cm).",
+            },
+            {
+              question: "How do I calculate 16:9 width and height from a diagonal?",
+              answer:
+                "Multiply the diagonal by 16 ÷ √337 for the width and by 9 ÷ √337 for the height, where √337 ≈ 18.3576 comes from 16² + 9². That is about 0.8716 and 0.4903 of the diagonal. Multiply inches by 2.54 for centimetres.",
+            },
+            {
+              question: "Does a 16:9 screen's size in inches depend on its resolution?",
+              answer:
+                "No. A 27-inch 16:9 panel has the same physical width and height at 1920 × 1080 or 3840 × 2160. Resolution changes pixel density, not the shape or size of the panel.",
+            },
+          ].map(q => (
+            <details key={q.question} className="border-b py-4">
+              <summary className="cursor-pointer text-sm font-semibold leading-6">{q.question}</summary>
+              <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{q.answer}</p>
+            </details>
+          ))}
+        </div>
       </section>
 
       <section

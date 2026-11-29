@@ -77,6 +77,16 @@ The debounced background size probe sends no events. Explicit JPG and PNG downlo
 - `imageRead` fires once per newly added set (for the first new photo shown) and for single-photo reads as before. Thumbnail switches and neighbor selection after Remove never call `imageRead`, so they never produce `tool_complete`.
 - Photo counts beyond the bucket, filenames, dimensions and skip reasons are never sent.
 
+### Screen size key (`16_9`, `ultrawide`)
+
+The physical screen size widget (`ScreenSizeCalculator`) on `/16-9-aspect-ratio-calculator` and `/ultrawide-aspect-ratio-calculator` sends one bounded `preset_select` key. No event names, parameters or GA4 dimensions were added, and `src/lib/tool-analytics.ts` is unchanged.
+
+| Key | When |
+| --- | --- |
+| `screen_size` | The first edit (diagonal, unit or screen ratio) that gives a valid result, sent with `calculation_mode: solve` and the page's `tool`. At most once per mounted widget. The default result and invalid edits send nothing. |
+
+The widget does not call `useToolTracking`, so it never sends `tool_first_interact` or `tool_complete`; the page's pixel calculator keeps those. Diagonals, units, ratios and results are never sent. `ANALYTICS_UI_VER` is set by the release commit.
+
 ## Developer checks
 
 Add `?analytics_test=1` to a tool URL. QA mode uses `qa_tool_complete` and `qa_result_copy`, with `debug_mode: true` and `test_traffic: internal`. QA events are not key events. A session-storage flag preserves this mode across navigation within the same tab. Use `?analytics_test=0` to explicitly turn it off. No permanent GA4 data filter was enabled.
