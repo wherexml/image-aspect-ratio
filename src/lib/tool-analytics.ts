@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { site } from "./site";
 
 /** Short release tag attached to GEOInflow custom events for 4-hour iteration comparisons. */
-export const ANALYTICS_UI_VER = "20261125a";
+export const ANALYTICS_UI_VER = "20261129a";
 
 export type Tool =
   | "calculator"

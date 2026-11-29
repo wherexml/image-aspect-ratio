@@ -111,10 +111,27 @@ export function exportFrame(img: CanvasImageSource, layout: FrameLayout, outW: n
   });
 }
 
+/** Frame editor formats: the square formats plus WebP (feature-detected by the caller before use). */
+export type FrameFormat = SquareFormat | "webp";
+export const FRAME_FORMAT_MIME: Record<FrameFormat, string> = {
+  png: "image/png",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
+export const FRAME_FORMAT_EXT: Record<FrameFormat, string> = {
+  png: "png",
+  jpeg: "jpg",
+  webp: "webp",
+};
+
+/** Drops the extension and keeps an ASCII-safe `[A-Za-z0-9_-]` base (max 80 chars); unusable names become `image`. */
+export function sanitizeFilenameBase(name: string): string {
+  return name.replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "image";
+}
+
 /** `photo.final.JPG` + `16x9` → `photo-final-16x9.jpg`; unusable names fall back to `image`. */
-export function frameFilename(name: string, format: SquareFormat, suffix: string) {
-  const base = name.replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "image";
-  return `${base}-${suffix}.${FORMAT_EXT[format]}`;
+export function frameFilename(name: string, format: FrameFormat, suffix: string) {
+  return `${sanitizeFilenameBase(name)}-${suffix}.${FRAME_FORMAT_EXT[format]}`;
 }
 
 // ---- Square wrappers (/make-image-square): equal output sides, identical results to the original square path.

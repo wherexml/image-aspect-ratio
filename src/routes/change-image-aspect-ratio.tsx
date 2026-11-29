@@ -10,25 +10,25 @@ import {
 } from "@/components/v3/V3Editorial";
 import { V3PageShell } from "@/components/v3/V3PageShell";
 
-const PAGE_TITLE = "Change Image Aspect Ratio Online — 16:9, 4:5 & 9:16 Resizer";
+const PAGE_TITLE = "Change Image Aspect Ratio — Free Aspect Ratio Changer";
 const DESCRIPTION =
-  "Crop or pad any photo to 1:1, 4:5, 3:4, 9:16, 16:9, or custom aspect ratios without stretching. Export crisp PNG or JPG files locally in browser.";
+  "Free aspect ratio changer to crop or pad photos to 1:1, 4:5, 9:16, 16:9 or custom ratios. Export PNG, JPG, WebP, or a 6-size social ZIP locally.";
 
 const STEPS: readonly V3StepItem[] = [
   {
     title: "Select a target aspect ratio",
     description:
-      "Pick a common frame like 1:1, 4:5, 9:16, 16:9, 4:3, 3:2, or 21:9 — or choose Custom to enter any W : H proportion.",
+      "Pick a named preset such as 4:5 IG Portrait, 9:16 Reels / Story, 16:9 YouTube / HD, 4:3 Slides / iPad or 21:9 Cinema / Wide, or choose Custom to enter any W : H proportion.",
   },
   {
     title: "Choose Fit whole or Crop to fill",
     description:
-      "Keep 100% of your photo with clean solid, blurred, or transparent margins — or crop to cover the frame and drag to re-center.",
+      "Keep 100% of your photo with clean solid, blurred, or transparent margins, or crop to cover the frame and drag to re-center.",
   },
   {
-    title: "Set pixel width & download",
+    title: "Set the width and download",
     description:
-      "Check the Export canvas pixel readout, choose lossless PNG or compact JPG, and download up to 4096 px.",
+      "Tap a width chip that gives an exact whole-pixel height, or type any whole-pixel width that keeps both sides within 4096 px. Choose PNG, JPG or WebP, check the encoded file size, then download one image or a 6-size social pack ZIP.",
   },
 ];
 
@@ -36,32 +36,32 @@ const FEATURES: readonly V3FeatureItem[] = [
   {
     title: "Zero Stretching or Squashing",
     description:
-      "Source proportions are strictly preserved using exact rational math — switch freely between letterboxed padding and edge-to-edge cropping.",
+      "Source proportions are strictly preserved using exact rational math. Switch freely between letterboxed padding and edge-to-edge cropping.",
+  },
+  {
+    title: "Named Presets & Exact Width Chips",
+    description:
+      "Each ratio shows its typical use, and its width chips (for example 800, 1080, 1440 and 2160 px at 4:5) always produce a whole-pixel height with no rounding.",
+  },
+  {
+    title: "PNG, JPG & WebP with Real File Size",
+    description:
+      "Set JPG or WebP quality from 10% to 100% and see the real encoded size of your current settings. WebP appears only when your browser can encode it.",
+  },
+  {
+    title: "6-Size Social Pack ZIP",
+    description:
+      "Export IG Portrait, Square Post, Story / Reel, YouTube / HD, OG / Link Card and Slide / Tablet sizes in one ZIP, each centered with your current Fit or Fill, background, format and quality.",
   },
   {
     title: "Ambient Photo Blur & Alpha Backdrops",
     description:
-      "Fill letterbox bars with a soft blurred echo of your own photo, a true transparent PNG alpha channel, or any custom hex color.",
-  },
-  {
-    title: "Interactive Drag & Zoom Reframing",
-    description:
-      "Pan directly on the live canvas and fine-tune zoom with smooth logarithmic scaling when cropping portraits or product shots.",
-  },
-  {
-    title: "Exact BigInt Pixel Calculation",
-    description:
-      "Custom ratios (including decimal forms like 1.91:1 or 1200:630) compute exact output heights without floating-point drift.",
-  },
-  {
-    title: "Social & Presentation Ready",
-    description:
-      "Defaults to standard publishing widths (1080 px for 1:1, 4:5, 9:16 and 1920 px for 16:9) while letting you enter any width from 1 to 4096 px.",
+      "Fill letterbox bars with a soft blurred echo of your own photo, a transparent background (kept in PNG and WebP), or any custom hex color.",
   },
   {
     title: "Private Local Browser Encoding",
     description:
-      "Photos up to 20 MB and 50 MP are framed and encoded inside your browser — personal photos and campaign drafts never upload.",
+      "Photos up to 20 MB and 50 MP are framed and encoded inside your browser, including the ZIP. Personal photos and campaign drafts never upload.",
   },
 ];
 
@@ -118,12 +118,22 @@ const FAQS: readonly V3FaqItem[] = [
   {
     question: "Why does JPG export turn transparent margins white?",
     answer:
-      "The JPEG format does not support an alpha transparency channel. If you want transparent padding around a fitted image, keep the export format set to PNG.",
+      "The JPEG format has no alpha transparency channel, so empty margins export as solid white. PNG and WebP keep transparent padding around a fitted image.",
   },
   {
     question: "Can I enter a custom pixel width like 1200 px or 2560 px?",
     answer:
-      "Yes. Type any whole-pixel width from 1 to 4096 px into Width (px); the matching height updates automatically in Export canvas while keeping both sides within 4096 px.",
+      "Yes. Type any whole-pixel width into Width (px) that keeps both width and the calculated height between 1 and 4096 px (for example, up to 2304 px wide at 9:16). The width chips under each preset are widths whose height is an exact whole pixel.",
+  },
+  {
+    question: "How does the quality setting and file size readout work?",
+    answer:
+      "JPG and WebP show a Quality slider from 10% to 100% (default 92%). Shortly after you change a setting, the editor encodes the image in your browser and shows the real file size next to the export dimensions; it is measured, not estimated. PNG is lossless and has no quality setting.",
+  },
+  {
+    question: "What is in the Social Pack ZIP?",
+    answer:
+      "Up to six sizes: 1080 × 1350 (4:5), 1080 × 1080 (1:1), 1080 × 1920 (9:16), 1920 × 1080 (16:9), 1200 × 630 (40:21, ≈ 1.91:1) and 1600 × 1200 (4:3). Each size is centered with your current Fit or Fill choice, background, format and quality. Custom pan and zoom apply to the single download only.",
   },
 ];
 
@@ -153,7 +163,7 @@ function ChangeImageAspectRatioV3Page() {
           </>
         ),
         description:
-          "Crop or pad a photo to 1:1, 4:5, 9:16, 16:9 or any custom ratio in your browser, then download a crisp PNG or JPG.",
+          "Crop or pad a photo to 1:1, 4:5, 9:16, 16:9 or any custom ratio in your browser, then download a PNG, JPG or WebP, or a 6-size social pack ZIP.",
       }}
     >
       <StudioFrameEditorV2 mode="ratio" />
