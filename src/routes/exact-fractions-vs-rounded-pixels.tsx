@@ -199,7 +199,7 @@ function ExactFractionsArticle() {
               <p>If the inputs and every intermediate product stay within <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER"><code>Number.MAX_SAFE_INTEGER</code></a>, the multiplication and <code>%</code> are exact. The division may not be: 16000 ÷ 9 = 1777.777… has no finite binary form, so <code>16000 / 9</code> returns the nearest double. <code>BigInt</code> removes the size limit, but its division truncates (<code>16000n / 9n</code> is <code>1777n</code>), so you still need to store a non-integer result as a numerator/denominator pair. The site's calculator does this.</p>
               <p>In the table below, shape error = ((width ÷ rounded height) ÷ (W ÷ H) − 1) × 100%.</p>
               <DataTable rows={scaleTable} label="Widths scaled to a target ratio with exact height, rounded height, resulting ratio and shape error" />
-              <p>The errors are tiny, but a rounded size is no longer W:H: 1001 × 563 reduces to 1001:563. If you need sizes that are exactly W:H, use multiples of the reduced pair instead. Between 1000 and 1100 px wide, only 1008, 1024, 1040, 1056, 1072 and 1088 give a whole-pixel 16:9 height.</p>
+              <p>The errors are tiny, but a rounded size is no longer W:H: 1001 × 563 reduces to 1001:563. If you need sizes that are exactly W:H, use multiples of the reduced pair instead. Between 1000 and 1100 px wide, only 1008, 1024, 1040, 1056, 1072 and 1088 give a whole-pixel 16:9 height. The <Link to="/16-9-aspect-ratio-calculator">16:9 aspect ratio calculator</Link> solves the missing side at exact 16:9.</p>
               <Illustration
                 name="fraction-to-pixels"
                 alt="A number line from 563 to 564 marking 1001 × 9 ÷ 16 = 563.0625 just past 563, with an arrow rounding it down to 563. Side by side: the exact size 1001 × 563.0625 is 16:9; the whole-pixel size 1001 × 563 is 1001:563."
@@ -244,7 +244,7 @@ function ExactFractionsArticle() {
                 <li><strong>Aspect ratio</strong> reduces a width and height. A "Near" label means the size is close to a common ratio, not an exact match.</li>
                 <li><strong>Resize</strong> keeps the original ratio for a new width or height.</li>
               </ul>
-              <p>The <Link to="/">image aspect ratio checker</Link> reads a local JPG, PNG, WebP, GIF or AVIF file in your browser and shows its reduced ratio. It previews Fit and Fill in 1:1, 4:5, 9:16 and 16:9 frames. These are visual previews; the tool doesn't crop, resize or export files.</p>
+              <p>The <Link to="/">image aspect ratio checker</Link> reads a local JPG, PNG, WebP, GIF or AVIF file in your browser and shows its reduced ratio. It previews Fit and Fill in 1:1, 4:5, 9:16 and 16:9 frames. These are visual previews; the tool doesn't crop, resize or export files. To crop, pad or export a local image to a target ratio, use <Link to="/change-image-aspect-ratio">Change image aspect ratio</Link>.</p>
             </Section>
 
             <section className="xf-next" aria-labelledby="xf-next-title">

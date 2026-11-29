@@ -17,6 +17,11 @@ import {
 } from "@ui-sdk/react/slider";
 import { Check, Copy, Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  computePaddingScene,
+  parseValidHexColor,
+  type PaddingCanvasTargetId,
+} from "@/lib/padding-scene";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { copyPngBlobSafe, useImageCopySupported } from "@/lib/v2-clipboard";
 import { V3StageEmptyDropzone, V3ToolFileBar } from "./V3ToolFileBar";
@@ -27,7 +32,7 @@ import {
 } from "./useLocalToolImage";
 
 type PaddingStyleId = "uniform" | "polaroid" | "custom";
-type CanvasTargetId = "expand" | "4:5" | "3:4" | "1:1" | "16:9";
+type CanvasTargetId = PaddingCanvasTargetId;
 type FillKind = "white" | "cream" | "black" | "transparent" | "custom";
 
 const FILL_SWATCHES: readonly { id: FillKind; label: string; hex: string }[] = [
@@ -57,7 +62,20 @@ export function ImagePaddingEditorV3() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const autoDemoRef = useRef(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unmountedRef = useRef(false);
   const imageCopySupported = useImageCopySupported();
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const loadSample = (fromAutoDemo = false) => {
     void createSyntheticSampleFile("photo-4x3").then(f => {
@@ -84,6 +102,8 @@ export function ImagePaddingEditorV3() {
 
   const [canvasTarget, setCanvasTarget] = useState<CanvasTargetId>("expand");
   const [fillKind, setFillKind] = useState<FillKind>("white");
+  // customHexInput keeps the raw text; customHex is always the last valid #RRGGBB value.
+  const [customHexInput, setCustomHexInput] = useState<string>("#DBEAFE");
   const [customHex, setCustomHex] = useState<string>("#DBEAFE");
   const [photoRadius, setPhotoRadius] = useState<number>(0);
   const [photoShadow, setPhotoShadow] = useState<number>(0);
@@ -101,42 +121,11 @@ export function ImagePaddingEditorV3() {
     return { top: padTop, right: padRight, bottom: padBottom, left: padLeft };
   }, [padStyle, uniformPx, padTop, padRight, padBottom, padLeft]);
 
-  const scene = useMemo(() => {
-    const srcW = loaded?.width ?? 1200;
-    const srcH = loaded?.height ?? 900;
-    const { top, right, bottom, left } = activeMargins;
-
-    if (canvasTarget === "expand") {
-      const rawW = srcW + left + right;
-      const rawH = srcH + top + bottom;
-      const cap = Math.min(1, 4096 / Math.max(rawW, rawH));
-      return {
-        outW: Math.max(1, Math.round(rawW * cap)),
-        outH: Math.max(1, Math.round(rawH * cap)),
-        imgX: left * cap,
-        imgY: top * cap,
-        imgW: srcW * cap,
-        imgH: srcH * cap,
-        scale: cap,
-      };
-    }
-
-    const ratioMap: Record<Exclude<CanvasTargetId, "expand">, [number, number]> = {
-      "4:5": [1080, 1350],
-      "3:4": [1080, 1440],
-      "1:1": [1080, 1080],
-      "16:9": [1920, 1080],
-    };
-    const [outW, outH] = ratioMap[canvasTarget];
-    const availW = Math.max(40, outW - left - right);
-    const availH = Math.max(40, outH - top - bottom);
-    const fitScale = Math.min(availW / srcW, availH / srcH);
-    const imgW = srcW * fitScale;
-    const imgH = srcH * fitScale;
-    const imgX = left + (availW - imgW) / 2;
-    const imgY = top + (availH - imgH) / 2;
-    return { outW, outH, imgX, imgY, imgW, imgH, scale: fitScale };
-  }, [loaded, activeMargins, canvasTarget]);
+  const scene = useMemo(
+    () =>
+      computePaddingScene(loaded?.width ?? 1200, loaded?.height ?? 900, activeMargins, canvasTarget),
+    [loaded, activeMargins, canvasTarget],
+  );
 
   const resolvedFillHex =
     fillKind === "white"
@@ -220,7 +209,9 @@ export function ImagePaddingEditorV3() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     renderPaddingCanvas(ctx, true, format);
-  });
+    // renderPaddingCanvas reads exactly these values; `copied` is deliberately excluded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, scene, fillKind, resolvedFillHex, photoRadius, photoShadow, format]);
 
   async function buildExportBlob(targetFormat: "png" | "jpeg"): Promise<Blob | null> {
     const off = document.createElement("canvas");
@@ -254,10 +245,18 @@ export function ImagePaddingEditorV3() {
       if (!b) throw new Error("encode");
       return b;
     });
-    if (res.ok) {
+    if (res.ok && !unmountedRef.current) {
       trackingRef.current.copy("png");
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        if (!unmountedRef.current) {
+          setCopied(false);
+        }
+      }, 1800);
     }
   }
 
@@ -492,8 +491,13 @@ export function ImagePaddingEditorV3() {
                   Custom Hex Color
                 </FieldLabel>
                 <Input
-                  value={customHex}
-                  onChange={e => setCustomHex(e.target.value)}
+                  value={customHexInput}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setCustomHexInput(val);
+                    const valid = parseValidHexColor(val);
+                    if (valid) setCustomHex(valid);
+                  }}
                   placeholder="#DBEAFE"
                   className="num h-8 text-xs"
                 />

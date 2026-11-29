@@ -61,7 +61,7 @@ const FEATURES: readonly V3FeatureItem[] = [
   {
     title: "Adjustable Danger Mask Opacity",
     description:
-      "Slide danger tint opacity from 15% to 85% so dark or bright video frames remain easy to read during layout checks.",
+      "Slide danger tint opacity from 10% to 80% so dark or bright video frames remain easy to read during layout checks.",
   },
 ];
 
