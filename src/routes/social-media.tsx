@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SocialMediaHubV2 } from "@/components/v2/SocialRatioV2";
+import { SocialHubReference } from "@/components/v3/SocialReference";
 import { V3PageShell } from "@/components/v3/V3PageShell";
 import { PLACEMENTS_CHECKED } from "@/content/image-placements";
+import { HUB_FAQS } from "@/content/social-ratios";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 
 const TITLE = "Social Media Aspect Ratios — Instagram, YouTube & TikTok";
@@ -12,7 +14,7 @@ export const Route = createFileRoute("/social-media")({
   head: () => ({
     meta: previewSeoMeta(TITLE, DESCRIPTION, "/social-media"),
     links: seoLinks("/social-media"),
-    scripts: seoScripts(TITLE, DESCRIPTION, "/social-media", false, PLACEMENTS_CHECKED),
+    scripts: seoScripts(TITLE, DESCRIPTION, "/social-media", false, PLACEMENTS_CHECKED, HUB_FAQS),
   }),
   component: SocialMediaPage,
 });
@@ -32,6 +34,7 @@ function SocialMediaPage() {
       }}
     >
       <SocialMediaHubV2 rootLinks />
+      <SocialHubReference />
     </V3PageShell>
   );
 }

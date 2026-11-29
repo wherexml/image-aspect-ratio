@@ -11,7 +11,7 @@ import {
 } from "@ui-sdk/react/segmented-control";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Check, ChevronDown, Copy, Instagram, Music2, RotateCcw, Youtube } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IMAGE_PLACEMENTS, PLACEMENT_DETAILS, PLACEMENTS_CHECKED } from "@/content/image-placements";
 import { SOCIAL_PAGES, SOCIAL_UPDATED, type SocialRatioPage } from "@/content/social-ratios";
 import {
@@ -28,8 +28,16 @@ import {
 } from "@/lib/ratio";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { copyTextSafe } from "@/lib/v2-clipboard";
+import { computeExportDivisibility } from "@/lib/video-fit";
 
 const CHECKED_LABEL = new Date(`${PLACEMENTS_CHECKED}T00:00:00Z`).toLocaleDateString("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const SOCIAL_CHECKED_LABEL = new Date(`${SOCIAL_UPDATED}T00:00:00Z`).toLocaleDateString("en-US", {
   month: "long",
   day: "numeric",
   year: "numeric",
@@ -61,7 +69,14 @@ export function getSocialPageByPath(path: SocialRatioPage["path"]): SocialRatioP
   return found;
 }
 
-export function SocialPlatformStudioV2({ path }: { path: SocialRatioPage["path"] }) {
+export function SocialPlatformStudioV2({
+  path,
+  reference,
+}: {
+  path: SocialRatioPage["path"];
+  /** Optional reference blocks, rendered between the calculator and the prose grid. */
+  reference?: ReactNode;
+}) {
   const page = useMemo(() => getSocialPageByPath(path), [path]);
 
   const [presetIndex, setPresetIndex] = useState("0");
@@ -135,6 +150,8 @@ export function SocialPlatformStudioV2({ path }: { path: SocialRatioPage["path"]
     const rOther = roundFrac(other);
     const outW = knownSide === "width" ? rKnown : rOther;
     const outH = knownSide === "width" ? rOther : rKnown;
+    const exactW = knownSide === "width" ? pv.value : other;
+    const exactH = knownSide === "width" ? other : pv.value;
     return {
       ok: true as const,
       ratioLabel: `${rw}:${rh}`,
@@ -146,6 +163,8 @@ export function SocialPlatformStudioV2({ path }: { path: SocialRatioPage["path"]
       exact: isInteger(pv.value) && isInteger(other),
       copyText: `${outW} × ${outH}`,
       formatted: `${fmtInt(outW)} × ${fmtInt(outH)} px`,
+      // Display only: never written back to the inputs.
+      divisibility: computeExportDivisibility(pw.value, ph.value, exactW, exactH, outW, outH, pv.value),
     };
   }, [selectedPreset, knownSide, knownValue]);
 
@@ -393,6 +412,25 @@ export function SocialPlatformStudioV2({ path }: { path: SocialRatioPage["path"]
                       ? "Exact whole-pixel dimensions."
                       : "Calculated side rounded to the nearest pixel."}
                   </p>
+                  {(solved.divisibility.widthLabel || solved.divisibility.heightLabel) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="v2-social-divisibility">
+                      {solved.divisibility.widthLabel && (
+                        <span className="v2-mp-chip num">W {solved.divisibility.widthLabel}</span>
+                      )}
+                      {solved.divisibility.heightLabel && (
+                        <span className="v2-mp-chip num">H {solved.divisibility.heightLabel}</span>
+                      )}
+                    </div>
+                  )}
+                  {solved.divisibility.evenSuggestion && (
+                    <p
+                      className="num mt-1.5 break-words text-xs text-muted-foreground"
+                      data-testid="v2-social-even-suggestion"
+                    >
+                      Nearest even frame: {fmtInt(solved.divisibility.evenSuggestion.width)} ×{" "}
+                      {fmtInt(solved.divisibility.evenSuggestion.height)} px (for 4:2:0 encoders)
+                    </p>
+                  )}
                   <details className="group border-t border-border pt-2 text-xs">
                     <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-muted-foreground hover:text-foreground">
                       <ChevronDown
@@ -413,6 +451,8 @@ export function SocialPlatformStudioV2({ path }: { path: SocialRatioPage["path"]
           </div>
         </div>
       </section>
+
+      {reference}
 
       <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
         {page.sections.map(sec => {
@@ -442,7 +482,7 @@ export function SocialPlatformStudioV2({ path }: { path: SocialRatioPage["path"]
             {page.name} aspect ratio questions
           </h2>
           <div className="mt-3">
-            {page.questions.map(q => (
+            {(reference ? page.questions : page.questions.slice(0, 3)).map(q => (
               <details key={q.question} className="border-b py-4">
                 <summary className="cursor-pointer text-sm font-semibold leading-6">
                   {q.question}
@@ -457,7 +497,7 @@ export function SocialPlatformStudioV2({ path }: { path: SocialRatioPage["path"]
       <section aria-label="Sources and scope" className="max-w-3xl space-y-2.5 border-t pt-6 text-sm">
         <h2 className="font-display text-xl font-bold">Sources and scope</h2>
         <p className="text-muted-foreground">
-          Guidance checked <time dateTime={SOCIAL_UPDATED}>November 4, 2026</time>. Platform
+          Guidance checked <time dateTime={SOCIAL_UPDATED}>{SOCIAL_CHECKED_LABEL}</time>. Platform
           requirements can change; consult the linked documentation for current upload rules.
         </p>
         <ul className="space-y-1.5">
