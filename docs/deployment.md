@@ -1,5 +1,17 @@
 # Cloudflare deployment
 
+## Near-ratio handoff, core internal links & HTML Cache-Control release — 2026-11-30
+
+- **Released version**: `4e688cd5-bbae-4b90-9d30-9033cecfd499` (100% traffic at `2026-11-30T13:31Z` / `21:31 BJT`, superseding initial deploy `6f3926c3-fe46-40f0-92e3-5a8d02da7c60` after first-frame handoff UI fix).
+- **Source commits**: `d788133` on top of `49689f3` (local `main`, unpushed).
+- **Prior active & safe rollback version**: `6761ca98-89ed-432c-a893-a390604ef0a6`.
+- **Scope**:
+  - P0 conversion (`49689f3`, `d788133`): Extended `src/lib/image-ratio-match.ts` near-match returns with exact integer `action` (`crop` / `pad`), `ratioW`, `ratioH`, `targetWidth`, `targetHeight`, and `adjustment`; added `setV2PendingImageWithPreset`, `consumeV2PendingRatioPreset`, and `peekV2PendingRatioPreset` in `src/lib/v2-image-handoff.ts`; upgraded `ImageInspectorV2` (`Crop & export` / `Pad & export` handoff link) and `StudioFrameEditorV2` (first-frame preset initialization via `initialHandoff`, in-editor `[data-testid="v2-editor-near-match"]` quick-fix banner with `Apply exact size` / `Exact size applied` states, and `ANALYTICS_UI_VER = "20261130a"`). Added `src/test/image-ratio-match.test.ts` and `src/test/near-ratio-handoff.test.tsx`.
+  - P1 Google ranking & zero-new-page internal linking (`49689f3`): Consolidated contextual and `relatedTools` links toward `/`, `/calculator`, `/what-is-aspect-ratio`, `/ultrawide-aspect-ratio-calculator`, and `/video-aspect-ratio` with zero new routes, zero `SITE_PAGES` / `sitemap.xml` changes (still 28 pages), and byte-identical frozen `<title>`, `<h1>`, and hero on `/` and `/calculator`.
+  - P1 AI zero-click acquisition (`49689f3`): Differentiated local zero-upload decoding, EXIF-aware reads, <=3% off-by-one fixes, measured file size, Fit/Fill & safe-zone inspection across non-frozen page copy and `public/llms.txt` (`## Why use the browser tool (beyond static math)`).
+  - P2 engineering hygiene (`49689f3`): Updated `src/server.ts` to emit `Cache-Control: public, max-age=0, must-revalidate` on `200 text/html` (`no-cache` on `>=400 text/html`, `private, no-store` on `500` SSR fallback HTML).
+- **Live verification**: `npx tsc --noEmit` (0 errors) and `npm test` (19 files, 261/261 tests) passed before deploy; `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed 36/36; `GET /` returned `200` with `Cache-Control: public, max-age=0, must-revalidate`; `GET /_geo/script.js` returned `200` (`5,949` bytes); `/llms.txt` served the updated section; Ego Lite live browser E2E (`https://imageaspectratio.com/?analytics_test=1` with 1200×801 PNG → `Crop & export` → `/change-image-aspect-ratio` → `/video-aspect-ratio?analytics_test=1`) passed with zero runtime/HTTP>=400 errors and confirmed orange `3:2` selection, right-aligned `Crop to fill`, `1200 × 800 px`, and `Exact size applied`.
+
 ## Batch matting ZIP, social keyword reference & V3 hygiene release — 2026-11-29
 
 - **Released version**: `6761ca98-89ed-432c-a893-a390604ef0a6` (100% traffic at `2026-11-29T12:20Z` / `20:20 SGT`).
