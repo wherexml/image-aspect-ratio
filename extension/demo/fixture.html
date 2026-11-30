@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'"
+    />
+    <title>Image Aspect Ratio — inspector fixture</title>
+    <link rel="stylesheet" href="fixture.css" />
+  </head>
+  <body>
+    <h1>Inspector fixture (f01–f19)</h1>
+    <p class="intro">
+      Nineteen cases for the aspect-ratio inspector, served under a strict Content-Security-Policy.
+      Add <code>?harness=1</code> to load the built content script and drive the picker and resolver
+      from the toolbar. Run <code>npm run demo:assets</code> once to generate the images. Every
+      resolver case uses its own image URL (a <code>?case=</code> query on a shared file), except
+      the two f07 copies, which deliberately share one.
+    </p>
+
+    <div id="harness-root"></div>
+
+    <div class="items">
+      <figure class="item" id="f01">
+        <figcaption>f01 · 1600×900 at 320×180 (exact 16:9)</figcaption>
+        <img
+          class="b-320x180"
+          src="assets/hero-1600x900.png?case=f01"
+          alt="f01"
+          width="320"
+          height="180"
+        />
+      </figure>
+
+      <figure class="item" id="f02">
+        <figcaption>f02 · 200×200, object-fit: cover (cropped)</figcaption>
+        <img class="b-200 fit-cover" src="assets/hero-1600x900.png?case=f02" alt="f02" />
+      </figure>
+
+      <figure class="item" id="f03">
+        <figcaption>f03 · 200×200, object-fit: contain (letterboxed)</figcaption>
+        <img class="b-200 fit-contain" src="assets/hero-1600x900.png?case=f03" alt="f03" />
+      </figure>
+
+      <figure class="item" id="f04">
+        <figcaption>f04 · 320×240, default fill (stretched)</figcaption>
+        <img class="b-320x240" src="assets/hero-1600x900.png?case=f04" alt="f04" />
+      </figure>
+
+      <figure class="item" id="f05">
+        <figcaption>f05 · 1082×1350 (near 4:5)</figcaption>
+        <img class="b-216x270" src="assets/portrait-1082x1350.png" alt="f05" />
+      </figure>
+
+      <figure class="item" id="f06">
+        <figcaption>f06 · responsive srcset 1x / 2x</figcaption>
+        <img
+          class="b-400x225"
+          src="assets/img-800x450.png"
+          srcset="assets/img-800x450.png 1x, assets/img-1600x900.png 2x"
+          alt="f06"
+        />
+      </figure>
+
+      <figure class="item" id="f07">
+        <figcaption>f07 · same image twice (160×90 and 320×180)</figcaption>
+        <!-- The only shared URL in the fixture: exactly these two copies. -->
+        <img class="b-160x90" src="assets/hero-1600x900.png?case=f07" alt="f07a" />
+        <img class="b-320x180" src="assets/hero-1600x900.png?case=f07" alt="f07b" />
+      </figure>
+
+      <figure class="item item-wide" id="f08">
+        <figcaption>f08 · 1280×720 canvas-stream video under a transparent overlay</figcaption>
+        <div class="stack b-640x360">
+          <video class="b-640x360" id="f08video" muted playsinline></video>
+          <div class="overlay" id="f08overlay"></div>
+        </div>
+      </figure>
+
+      <figure class="item" id="f09">
+        <figcaption>f09 · same stream in a 180×320 cover box</figcaption>
+        <video class="b-180x320 fit-cover" id="f09video" muted playsinline></video>
+      </figure>
+
+      <figure class="item" id="f10">
+        <figcaption>f10 · background url() center / cover (400×400)</figcaption>
+        <div class="b-400 f10bg"></div>
+      </figure>
+
+      <figure class="item" id="f11">
+        <figcaption>f11 · gradient only (not offered by the picker)</figcaption>
+        <div class="b-400 f11grad"></div>
+      </figure>
+
+      <figure class="item" id="f12">
+        <figcaption>f12 · inline SVG 1:1, then preserveAspectRatio="none" stretched</figcaption>
+        <svg class="b-96" viewBox="0 0 24 24" aria-label="f12a" role="img">
+          <rect x="2" y="2" width="20" height="20" rx="3" fill="#1c5641" />
+        </svg>
+        <svg class="b-120x60" viewBox="0 0 24 24" preserveAspectRatio="none" aria-label="f12b" role="img">
+          <circle cx="12" cy="12" r="10" fill="#d96a1b" />
+        </svg>
+      </figure>
+
+      <figure class="item" id="f13">
+        <figcaption>f13 · canvas 600×400 bitmap shown at 300×200 (3:2)</figcaption>
+        <canvas class="b-300x200" id="f13canvas" width="600" height="400"></canvas>
+      </figure>
+
+      <figure class="item" id="f14">
+        <figcaption>f14 · pointer-events: none (rect fallback)</figcaption>
+        <img class="b-320x180 pe-none" src="assets/hero-1600x900.png?case=f14" alt="f14" />
+      </figure>
+
+      <figure class="item" id="f15">
+        <figcaption>f15 · image inside an open shadow root</figcaption>
+        <div id="f15host"></div>
+      </figure>
+
+      <figure class="item" id="f16">
+        <figcaption>f16 · same-origin iframe (embedded-frame notice)</figcaption>
+        <iframe class="b-400x225" id="f16frame" src="iframe-child.html" title="f16"></iframe>
+      </figure>
+
+      <figure class="item" id="f17">
+        <figcaption>f17 · image-set() background (best guess)</figcaption>
+        <div class="b-400 f17bg"></div>
+      </figure>
+
+      <figure class="item" id="f18">
+        <figcaption>f18 · undecodable image data (not loaded)</figcaption>
+        <!-- Deterministic broken image without a network request or a 404 console entry. -->
+        <img class="b-320x180" src="data:image/png;base64,AAAA" alt="f18" />
+      </figure>
+
+      <figure class="item" id="f19">
+        <figcaption>f19 · 1200×630 (about 1.91:1 link preview)</figcaption>
+        <img class="b-400x210" src="assets/link-1200x630.png" alt="f19" />
+      </figure>
+    </div>
+
+    <script src="fixture.js"></script>
+  </body>
+</html>

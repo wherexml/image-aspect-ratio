@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Image Aspect Ratio Checker & Calculator",
+  "short_name": "Aspect Ratio",
+  "version": "1.1.0",
+  "description": "Check the aspect ratio and pixel size of any image or video on a page, spot stretched media, and calculate new sizes.",
+  "homepage_url": "https://imageaspectratio.com/",
+  "minimum_chrome_version": "116",
+  "incognito": "split",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Check aspect ratio",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["activeTab", "scripting", "contextMenus", "storage"],
+  "host_permissions": ["https://imageaspectratio.com/*"],
+  "commands": {
+    "pick-media": {
+      "suggested_key": { "default": "Alt+Shift+A" },
+      "description": "Pick an image or video on the page"
+    }
+  }
+}

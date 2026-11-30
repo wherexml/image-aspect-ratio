@@ -1,0 +1,14 @@
+{
+  "name": "image-aspect-ratio-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "pack": "node scripts/build.mjs && node scripts/pack.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "icons": "node scripts/build-icons.mjs",
+    "demo:assets": "node scripts/build-demo-assets.mjs",
+    "demo": "python3 -m http.server 48761 --bind 127.0.0.1"
+  }
+}
