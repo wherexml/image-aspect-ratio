@@ -446,7 +446,7 @@ describe("source contracts", () => {
     },
     {
       file: "src/routes/ultrawide-aspect-ratio-calculator.tsx",
-      call: 'seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-29", ULTRAWIDE_FAQS)',
+      call: 'seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-30", ULTRAWIDE_FAQS)',
     },
     {
       file: "src/routes/what-is-aspect-ratio.tsx",
