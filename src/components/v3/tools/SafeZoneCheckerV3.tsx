@@ -276,19 +276,30 @@ function drawSafeZoneOverlay(
 export function SafeZoneCheckerV3() {
   const sampleLoadingRef = useRef(false);
   const autoDemoLoadingRef = useRef(false);
+  const userActedRef = useRef(false);
   const [isDemoSample, setIsDemoSample] = useState<boolean>(false);
   const tracking = useToolTracking("safe_zone", "frame", null);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
-  const { loaded, reading, inputError, readFile, clearImage } = useLocalToolImage(img => {
-    const isAutoDemo = autoDemoLoadingRef.current;
-    autoDemoLoadingRef.current = false;
-    setIsDemoSample(sampleLoadingRef.current);
-    sampleLoadingRef.current = false;
-    if (!isAutoDemo) {
-      trackingRef.current.imageRead(`${img.width}x${img.height}`);
-    }
-  });
+  const { loaded, reading, inputError, readFile, clearImage } = useLocalToolImage(
+    img => {
+      const isAutoDemo = autoDemoLoadingRef.current;
+      autoDemoLoadingRef.current = false;
+      if (!isAutoDemo) {
+        userActedRef.current = true;
+      }
+      setIsDemoSample(sampleLoadingRef.current);
+      sampleLoadingRef.current = false;
+      if (!isAutoDemo) {
+        trackingRef.current.imageRead(`${img.width}x${img.height}`);
+      }
+    },
+    () => {
+      if (!autoDemoLoadingRef.current) {
+        userActedRef.current = true;
+      }
+    },
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const autoDemoRef = useRef(false);
@@ -300,7 +311,9 @@ export function SafeZoneCheckerV3() {
   const [fitMode, setFitMode] = useState<"cover" | "contain">("cover");
 
   const loadSample = (fromAutoDemo = false) => {
+    if (fromAutoDemo && userActedRef.current) return;
     void createSyntheticSampleFile("vertical-9x16").then(f => {
+      if (fromAutoDemo && userActedRef.current) return;
       sampleLoadingRef.current = true;
       autoDemoLoadingRef.current = fromAutoDemo;
       void readFile(f);
@@ -409,6 +422,7 @@ export function SafeZoneCheckerV3() {
         e.preventDefault();
         const file = e.dataTransfer.files?.[0];
         if (file) {
+          userActedRef.current = true;
           sampleLoadingRef.current = false;
           void readFile(file);
         }
@@ -424,6 +438,7 @@ export function SafeZoneCheckerV3() {
         onChange={e => {
           const f = e.target.files?.[0];
           if (f) {
+            userActedRef.current = true;
             sampleLoadingRef.current = false;
             void readFile(f);
           }
@@ -440,6 +455,7 @@ export function SafeZoneCheckerV3() {
         onChooseFile={() => fileInputRef.current?.click()}
         onTrySample={() => loadSample(false)}
         onClear={() => {
+          userActedRef.current = true;
           setIsDemoSample(false);
           clearImage();
         }}

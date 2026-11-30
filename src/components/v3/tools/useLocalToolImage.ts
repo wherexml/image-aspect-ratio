@@ -16,7 +16,10 @@ export type LocalToolImage = {
   mimeType: string;
 };
 
-export function useLocalToolImage(onLoadedReset?: (img: LocalToolImage) => void) {
+export function useLocalToolImage(
+  onLoadedReset?: (img: LocalToolImage) => void,
+  onReadStart?: () => void,
+) {
   const [loaded, setLoaded] = useState<LocalToolImage | null>(null);
   const [reading, setReading] = useState(false);
   const [inputError, setInputError] = useState("");
@@ -24,6 +27,8 @@ export function useLocalToolImage(onLoadedReset?: (img: LocalToolImage) => void)
   const urlsRef = useRef(new Set<string>());
   const onResetRef = useRef(onLoadedReset);
   onResetRef.current = onLoadedReset;
+  const onReadStartRef = useRef(onReadStart);
+  onReadStartRef.current = onReadStart;
 
   useEffect(() => {
     return () => {
@@ -35,6 +40,7 @@ export function useLocalToolImage(onLoadedReset?: (img: LocalToolImage) => void)
 
   const readFile = useCallback(async (file?: File | null) => {
     if (!file) return;
+    onReadStartRef.current?.();
     const id = ++generationRef.current;
     setInputError("");
     if (!isCandidateType(file.type)) {
