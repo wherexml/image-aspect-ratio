@@ -91,6 +91,7 @@ import { copyPngBlobSafe, useImageCopySupported } from "@/lib/v2-clipboard";
 import {
   consumeV2PendingImage,
   consumeV2PendingRatioPreset,
+  peekV2PendingRatioPreset,
   type V2RatioHandoffPreset,
 } from "@/lib/v2-image-handoff";
 
@@ -265,6 +266,20 @@ export function StudioFrameEditorV2({
   const [fileController] = useState(createFileInputController);
   const [shellEl, setShellEl] = useState<HTMLElement | null>(null);
 
+  const [initialHandoff] = useState<V2RatioHandoffPreset | null>(() =>
+    mode === "ratio" ? peekV2PendingRatioPreset() : null,
+  );
+  const matchedHandoffPreset = initialHandoff
+    ? V2_RATIO_PRESETS.find(r => r.id === initialHandoff.ratioLabel && r.id !== "custom")
+    : undefined;
+  const handoffTargetValid = Boolean(
+    initialHandoff &&
+      initialHandoff.targetWidth >= EDGE_MIN &&
+      initialHandoff.targetWidth <= EDGE_MAX &&
+      initialHandoff.targetHeight >= EDGE_MIN &&
+      initialHandoff.targetHeight <= EDGE_MAX,
+  );
+
   const defaultRatioId = mode === "square" ? "1:1" : (initialRatioId ?? "16:9");
   const defaultPreset = V2_RATIO_PRESETS.find(r => r.id === defaultRatioId);
   const startWidth = mode === "square" ? EDGE_DEFAULT : (initialWidth ?? defaultPreset?.defaultWidth ?? 1920);
@@ -275,20 +290,31 @@ export function StudioFrameEditorV2({
         ? Math.round((startWidth * defaultPreset.h) / defaultPreset.w)
         : 1080;
 
-  const [ratioId, setRatioId] = useState<string>(defaultRatioId);
-  const [customRatioW, setCustomRatioW] = useState("16");
-  const [customRatioH, setCustomRatioH] = useState("10");
-  const [widthText, setWidthText] = useState(String(startWidth));
-  const [lastValidSize, setLastValidSize] = useState<{ width: number; height: number }>({
-    width: startWidth,
-    height: startHeight,
-  });
+  const [ratioId, setRatioId] = useState<string>(
+    initialHandoff ? (matchedHandoffPreset ? matchedHandoffPreset.id : "custom") : defaultRatioId,
+  );
+  const [customRatioW, setCustomRatioW] = useState(
+    initialHandoff && !matchedHandoffPreset ? String(initialHandoff.ratioW) : "16",
+  );
+  const [customRatioH, setCustomRatioH] = useState(
+    initialHandoff && !matchedHandoffPreset ? String(initialHandoff.ratioH) : "10",
+  );
+  const [widthText, setWidthText] = useState(
+    initialHandoff && handoffTargetValid ? String(initialHandoff.targetWidth) : String(startWidth),
+  );
+  const [lastValidSize, setLastValidSize] = useState<{ width: number; height: number }>(
+    initialHandoff && handoffTargetValid
+      ? { width: initialHandoff.targetWidth, height: initialHandoff.targetHeight }
+      : { width: startWidth, height: startHeight },
+  );
 
   const [loaded, setLoaded] = useState<LoadedImage | null>(null);
   const [reading, setReading] = useState(false);
   const [inputError, setInputError] = useState("");
   const [placement, setPlacement] = useState<Placement>(FIT);
-  const [lastPreset, setLastPreset] = useState<"fit" | "fill">("fit");
+  const [lastPreset, setLastPreset] = useState<"fit" | "fill">(
+    initialHandoff ? initialHandoff.framing : "fit",
+  );
 
   const [backdropMode, setBackdropMode] = useState<BackdropMode>(initialBackdropMode);
   const [customColor, setCustomColor] = useState("#DBEAFE");
@@ -838,6 +864,14 @@ export function StudioFrameEditorV2({
     return null;
   }, [loaded, placed, previewSize.width, previewSize.height, lastPreset]);
 
+  const isNearTargetApplied = Boolean(
+    loadedNearMatch &&
+      sizeCalc.ok &&
+      sizeCalc.width === loadedNearMatch.targetWidth &&
+      sizeCalc.height === loadedNearMatch.targetHeight &&
+      activeFramingValue === (loadedNearMatch.action === "crop" ? "fill" : "fit"),
+  );
+
   const zoomTo = useCallback(
     (zoom: number, anchor = { x: 0.5, y: 0.5 }) => {
       if (dragRef.current) return;
@@ -1272,28 +1306,38 @@ export function StudioFrameEditorV2({
                   {" · "}
                   <span className="num">{loadedNearMatch.adjustment}</span>
                 </span>
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    applyRatioTarget(
-                      {
-                        ratioLabel: loadedNearMatch.label,
-                        ratioW: loadedNearMatch.ratioW,
-                        ratioH: loadedNearMatch.ratioH,
-                        targetWidth: loadedNearMatch.targetWidth,
-                        targetHeight: loadedNearMatch.targetHeight,
-                        framing: loadedNearMatch.action === "crop" ? "fill" : "fit",
-                      },
-                      loaded,
-                    );
-                    setExportError("");
-                    trackingRef.current.preset("near_fix");
-                  }}
-                  className="v2-btn v2-btn--outline v2-btn--sm"
-                  data-testid="v2-editor-apply-near"
-                >
-                  <span>Apply exact size</span>
-                </Button>
+                {isNearTargetApplied ? (
+                  <span
+                    className="inline-flex items-center gap-1 font-medium text-foreground"
+                    data-testid="v2-editor-near-applied"
+                  >
+                    <Check aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
+                    Exact size applied
+                  </span>
+                ) : (
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      applyRatioTarget(
+                        {
+                          ratioLabel: loadedNearMatch.label,
+                          ratioW: loadedNearMatch.ratioW,
+                          ratioH: loadedNearMatch.ratioH,
+                          targetWidth: loadedNearMatch.targetWidth,
+                          targetHeight: loadedNearMatch.targetHeight,
+                          framing: loadedNearMatch.action === "crop" ? "fill" : "fit",
+                        },
+                        loaded,
+                      );
+                      setExportError("");
+                      trackingRef.current.preset("near_fix");
+                    }}
+                    className="v2-btn v2-btn--outline v2-btn--sm"
+                    data-testid="v2-editor-apply-near"
+                  >
+                    <span>Apply exact size</span>
+                  </Button>
+                )}
               </div>
             )}
 

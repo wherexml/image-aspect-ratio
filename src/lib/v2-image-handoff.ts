@@ -34,3 +34,7 @@ export function consumeV2PendingRatioPreset(): V2RatioHandoffPreset | null {
   pendingRatioPreset = null;
   return preset;
 }
+
+export function peekV2PendingRatioPreset(): V2RatioHandoffPreset | null {
+  return pendingRatioPreset;
+}

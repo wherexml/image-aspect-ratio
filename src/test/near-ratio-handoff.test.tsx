@@ -110,7 +110,11 @@ describe("near-ratio inspector handoff, editor quick-fix, and frozen SEO contrac
       expect(screen.getByTestId("v2-size-summary").textContent).toContain("1200 × 800 px");
     });
     expect(screen.getByTestId("v2-ratio-3:2").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("v2-ratio-3:2").hasAttribute("data-checked")).toBe(true);
+    expect(screen.getByTestId("v2-ratio-16:9").hasAttribute("data-checked")).toBe(false);
     expect(screen.getByTestId("v2-framing-fill").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("v2-editor-near-applied").textContent).toContain("Exact size applied");
+    expect(screen.queryByTestId("v2-editor-apply-near")).toBeNull();
   });
 
   it("shows in-editor near-match banner for 1080x1349 and applies Pad to 1080x1350 on click", async () => {
@@ -123,6 +127,7 @@ describe("near-ratio inspector handoff, editor quick-fix, and frozen SEO contrac
     await waitFor(() => {
       expect(screen.getByTestId("v2-editor-near-match").textContent).toContain("Pad to 1080 × 1350 px");
     });
+    expect(screen.getByTestId("v2-editor-apply-near")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("v2-editor-apply-near"));
 
@@ -131,6 +136,8 @@ describe("near-ratio inspector handoff, editor quick-fix, and frozen SEO contrac
     });
     expect(screen.getByTestId("v2-ratio-4:5").getAttribute("aria-checked")).toBe("true");
     expect(screen.getByTestId("v2-framing-fit").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("v2-editor-near-applied").textContent).toContain("Exact size applied");
+    expect(screen.queryByTestId("v2-editor-apply-near")).toBeNull();
     expect(umamiTrackMock).toHaveBeenCalledWith(
       "preset_select",
       expect.objectContaining({
