@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Calculator, Image as ImageIcon, Maximize2 } from "lucide-react";
+import { BookOpen, Calculator, Film, Image as ImageIcon, Maximize2, ShieldCheck } from "lucide-react";
 import { StudioFrameEditorV2 } from "@/components/v2/StudioFrameEditorV2";
 import {
   buildV3RouteHead,
@@ -170,9 +170,9 @@ function ChangeImageAspectRatioV3Page() {
 
       <V3Editorial
         overview={{
-          eyebrow: "Distortion-Free Framing",
-          heading: "Convert Any Photo to Exact Social & Web Dimensions",
-          lead: "Every platform crops differently: a 3:2 camera shot loses its edges in an Instagram 4:5 portrait feed, while a vertical phone capture gets sliced in a 16:9 YouTube thumbnail. Preview Fit vs. Crop live and export exact pixel dimensions in one step.",
+          eyebrow: "Offline Browser Framing & Export",
+          heading: "Convert Any Photo to Exact Social & Web Dimensions Locally",
+          lead: "Every platform crops differently: a 3:2 camera shot loses its edges in an Instagram 4:5 portrait feed, while a vertical phone capture gets sliced in a 16:9 thumbnail. Unlike formula-only calculators or AI chat boxes, this offline editor detects off-by-one pixel mismatches (like 1200 × 801), shows real encoded file bytes, and exports whole-pixel PNG, JPG, WebP, or 6-size ZIP archives without uploading your photo.",
         }}
         howTo={{
           heading: "How to Change Image Aspect Ratio",
@@ -248,6 +248,27 @@ function ChangeImageAspectRatioV3Page() {
               description:
                 "Calculate missing widths, heights, and exact fractions for any custom resolution.",
               icon: <Calculator className="h-4 w-4" />,
+            },
+            {
+              to: "/video-aspect-ratio",
+              title: "Video Aspect Ratio Simulator",
+              description:
+                "Compare 16:9 widescreen, 9:16 vertical crop retention, and DCI 4K framing.",
+              icon: <Film className="h-4 w-4" />,
+            },
+            {
+              to: "/safe-zone-checker",
+              title: "Safe Zone Checker (9:16)",
+              description:
+                "Verify TikTok, Reels, and Shorts button & caption overlaps on local vertical frames.",
+              icon: <ShieldCheck className="h-4 w-4" />,
+            },
+            {
+              to: "/what-is-aspect-ratio",
+              title: "What Is Aspect Ratio?",
+              description:
+                "Visual guide explaining exact ratios, Fit vs. Fill padding, and common dimensions.",
+              icon: <BookOpen className="h-4 w-4" />,
             },
           ],
         }}

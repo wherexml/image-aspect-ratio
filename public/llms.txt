@@ -2,6 +2,12 @@
 
 > Find your image aspect ratio, calculate exact pixel dimensions, frame or beautify screenshots locally, and check video, ultrawide, and social media dimensions. Free browser-based tools maintained by wherexml.
 
+## Why use the browser tool (beyond static math)
+- **Local zero-upload file decoding**: Drop or paste (`Cmd/Ctrl+V`) any real photo (JPG, PNG, WebP, GIF, AVIF up to 20 MB / 50 MP) to read EXIF-corrected pixels locally — a text chat or formula cannot inspect your actual image file.
+- **≤3% off-by-one pixel fix suggestions**: Automatically detects near-standard crops (such as `1200 × 801` → `Near 3:2 · Crop to 1200 × 800 px` or `1080 × 1349` → `Near 4:5 · Pad to 1080 × 1350 px`) and passes the file directly into the local exporter.
+- **Measured file size & exact export**: Previews Fit (blurred/solid/transparent padding) vs. Fill (center/drag crop) live, reports real encoded output bytes, and exports PNG, JPG, WebP, 6-size social pack ZIPs, or up to 20-photo padded ZIPs entirely inside your browser.
+- **Visual safe-zone & screenshot inspection**: Overlays current TikTok, Reels, Shorts, and Open Graph UI/crop danger zones over unpublished drafts offline.
+
 ## Tools
 - [Image aspect ratio calculator](https://imageaspectratio.com/): Read pixel dimensions and exact reduced aspect ratio from a local photo, then preview padding (Fit) or centered crop (Fill) in common frames.
 - [Make image square](https://imageaspectratio.com/make-image-square): Pad a local photo with a solid, blurred, or transparent background—or crop and reposition it—then download a 1:1 PNG or JPEG up to 4096 px.
@@ -40,4 +46,4 @@
 - [Source code](https://github.com/wherexml/image-aspect-ratio): MIT license.
 
 ## Limitations
-Calculations use exact integer fractions; rounded pixel values are labeled. Fit/Fill are previews. Make image square, Change image aspect ratio, and Screenshot Beautifier export a local PNG or JPEG rendered in the browser up to 4096 px (no batch, AI fill, or video transcoding). Selected or pasted images stay locally in the browser and are never uploaded to a server. Open-source availability and indexability do not imply search engine ranking or endorsement.
+Calculations use exact integer fractions; rounded pixel values are labeled. Fit/Fill previews on `/` are visual comparisons; Make image square, Change image aspect ratio, Add padding & border (supports single PNG or up to 20-photo ZIP batches), OG safe zone, Instagram Grid Splitter, and Screenshot Beautifier render and export images locally in the browser up to 4096 px (no AI fill or server-side video transcoding). Selected or pasted images stay locally in the browser and are never uploaded to a server. Open-source availability and indexability do not imply search engine ranking or endorsement.

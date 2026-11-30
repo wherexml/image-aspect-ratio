@@ -20,11 +20,12 @@ import { ArrowUpRight, Check, Copy, ImagePlus, RefreshCw, X } from "lucide-react
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ERR_BYTES, ERR_PIXELS, ERR_READ, isCandidateType } from "@/lib/image-input";
 import { fmtInt, frac, roundFrac, simplifyRatio, type Frac } from "@/lib/ratio";
+import { matchImageRatio } from "@/lib/image-ratio-match";
 import { loadSamplePhotoFile } from "@/lib/sample-photo";
 import { INPUT_MAX_BYTES, INPUT_MAX_PIXELS } from "@/lib/square";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { copyTextSafe } from "@/lib/v2-clipboard";
-import { setV2PendingImage } from "@/lib/v2-image-handoff";
+import { setV2PendingImage, setV2PendingImageWithPreset, type V2RatioHandoffPreset } from "@/lib/v2-image-handoff";
 
 export type InspectorTargetRoute =
   | "/v2/change-image-aspect-ratio"
@@ -213,9 +214,17 @@ export function ImageInspectorV2({
   }, [fileController]);
 
   const handleHandoffClick = useCallback(
-    (e: React.MouseEvent<HTMLAnchorElement>, to: InspectorTargetRoute) => {
+    (
+      e: React.MouseEvent<HTMLAnchorElement>,
+      to: InspectorTargetRoute,
+      preset?: V2RatioHandoffPreset | null,
+    ) => {
       if (lastFileRef.current) {
-        setV2PendingImage(lastFileRef.current);
+        if (preset) {
+          setV2PendingImageWithPreset(lastFileRef.current, preset);
+        } else {
+          setV2PendingImage(lastFileRef.current);
+        }
       }
       if (onNavigate) {
         e.preventDefault();
@@ -239,6 +248,7 @@ export function ImageInspectorV2({
       exactRatio: `${a}:${b}`,
       decimalText: compactRatioDecimal({ n: a, d: b }),
       ratioFloat: photo.width / photo.height,
+      match: matchImageRatio(photo.width, photo.height),
       orientation,
       megapixelsText: mp >= 0.1 ? `${mp.toFixed(2)} MP` : `${(mp * 1000).toFixed(0)} KP`,
       dimensionsText: `${fmtInt(BigInt(photo.width))} × ${fmtInt(BigInt(photo.height))} px`,
@@ -458,6 +468,40 @@ export function ImageInspectorV2({
           </Button>
         </div>
       </div>
+
+      {inspection?.match?.kind === "near" && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-sm text-muted-foreground"
+          data-testid="inspector-near-match"
+        >
+          <span>
+            Near <strong className="font-semibold text-foreground">{inspection.match.label}</strong>
+            {" · "}
+            <span className="num">{inspection.match.adjustment}</span>
+          </span>
+          {photo && inspection.match.targetWidth <= 4096 && inspection.match.targetHeight <= 4096 && (
+            <a
+              href={`${handoffPrefix}/change-image-aspect-ratio`}
+              onClick={e => {
+                if (inspection.match?.kind !== "near") return;
+                handleHandoffClick(e, "/v2/change-image-aspect-ratio", {
+                  ratioLabel: inspection.match.label,
+                  ratioW: inspection.match.ratioW,
+                  ratioH: inspection.match.ratioH,
+                  targetWidth: inspection.match.targetWidth,
+                  targetHeight: inspection.match.targetHeight,
+                  framing: inspection.match.action === "crop" ? "fill" : "fit",
+                });
+              }}
+              className="v2-handoff-chip"
+              data-testid="inspector-near-fix"
+            >
+              <span>{inspection.match.action === "crop" ? "Crop & export" : "Pad & export"}</span>
+              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </a>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         {COMMON_FRAMES.map(({ id, w, h, name, refSize, refUse }) => {

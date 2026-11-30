@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ArrowUp, Crop, Image as ImageIcon, Sparkles } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowUp, BookOpen, Crop, Film, Image as ImageIcon, Monitor, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { AspectRatioCalculatorV2 } from "@/components/v2/AspectRatioCalculatorV2";
 import {
@@ -146,7 +146,34 @@ function CalculatorV3Page() {
         overview={{
           eyebrow: "Precision Dimension Math",
           heading: "Scale Images, Video Timelines & Responsive Layouts Without Guesswork",
-          lead: "Whether you are sizing a responsive video embed, choosing an even-pixel FFmpeg encode, or checking if a cropped banner matches 16:9, exact fraction arithmetic tells you immediately which dimensions divide cleanly and which require rounding.",
+          lead: (
+            <>
+              Whether you are sizing a responsive video embed, choosing an even-pixel FFmpeg encode,
+              or checking if a cropped banner matches 16:9, exact fraction arithmetic tells you
+              immediately which dimensions divide cleanly and which require rounding. Compare{" "}
+              <Link
+                to="/video-aspect-ratio"
+                className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                video aspect ratios
+              </Link>
+              , inspect{" "}
+              <Link
+                to="/ultrawide-aspect-ratio-calculator"
+                className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                ultrawide 21:9 pixel grids
+              </Link>
+              , or read our illustrated{" "}
+              <Link
+                to="/what-is-aspect-ratio"
+                className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                aspect ratio guide
+              </Link>
+              .
+            </>
+          ),
         }}
         howTo={{
           heading: "How to Use the Aspect Ratio Calculator",
@@ -233,6 +260,27 @@ function CalculatorV3Page() {
               description:
                 "Add clean backgrounds and frame screenshots in locked 16:9, 4:3, or 1:1 canvases.",
               icon: <Sparkles className="h-4 w-4" />,
+            },
+            {
+              to: "/video-aspect-ratio",
+              title: "Video Aspect Ratio Simulator",
+              description:
+                "Compare 16:9 widescreen, 9:16 vertical framing, and DCI 4K crop retention.",
+              icon: <Film className="h-4 w-4" />,
+            },
+            {
+              to: "/ultrawide-aspect-ratio-calculator",
+              title: "Ultrawide Aspect Ratio Calculator",
+              description:
+                "Scale 3440 × 1440 (43:18) and 2560 × 1080 monitors accurately vs. strict 21:9.",
+              icon: <Monitor className="h-4 w-4" />,
+            },
+            {
+              to: "/what-is-aspect-ratio",
+              title: "What Is Aspect Ratio?",
+              description:
+                "Visual guide covering ratio math, common pixel sizes, and Fit vs. Fill.",
+              icon: <BookOpen className="h-4 w-4" />,
             },
           ],
         }}

@@ -10,8 +10,9 @@ import fit from "../../public/illustrations/aspect-ratio-fit.svg?raw";
 import "./what-is-aspect-ratio.css";
 
 const TITLE = "What Is Aspect Ratio? A Visual Guide with Examples";
-const DESCRIPTION = "Learn what aspect ratio means, how to calculate it, and how 16:9, 4:3 and other ratios compare. See the difference between cropping, padding and stretching.";
-const UPDATED = "2026-11-29";
+const DESCRIPTION =
+  "Learn what aspect ratio means, how to calculate it, and compare 16:9, 4:3, crop, pad, and stretch — plus inspect any local photo in browser with zero upload.";
+const UPDATED = "2026-11-30";
 
 export const Route = createFileRoute("/what-is-aspect-ratio")({
   component: AspectRatioGuide,
@@ -149,8 +150,11 @@ function AspectRatioGuide() {
               </ul>
             </section>
             <section className="ratio-guide-next" aria-labelledby="next-title">
-              <h2 id="next-title">Find the ratio of your image.</h2>
-              <Link to="/calculator" className="ratio-guide-action">Open the calculator <ArrowUpRight size={18} aria-hidden /></Link>
+              <h2 id="next-title">Inspect a real photo or calculate dimensions locally.</h2>
+              <div className="flex flex-wrap gap-3">
+                <Link to="/" className="ratio-guide-action">Inspect a local photo <ArrowUpRight size={18} aria-hidden /></Link>
+                <Link to="/calculator" className="ratio-guide-action">Open the calculator <ArrowUpRight size={18} aria-hidden /></Link>
+              </div>
             </section>
           </div>
         </div>

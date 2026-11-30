@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Calculator, Crop, Sparkles } from "lucide-react";
+import { BookOpen, Calculator, Crop, Film, Monitor, Sparkles } from "lucide-react";
 import { ImageInspectorV2 } from "@/components/v2/ImageInspectorV2";
 import {
   buildV3RouteHead,
@@ -9,7 +9,8 @@ import {
   type V3StepItem,
 } from "@/components/v3/V3Editorial";
 import { V3PageShell } from "@/components/v3/V3PageShell";
-import { approxNumber, frac, roundFrac, simplifyRatio, solve } from "@/lib/ratio";
+import { matchImageRatio } from "@/lib/image-ratio-match";
+import { frac, roundFrac, simplifyRatio } from "@/lib/ratio";
 
 const PAGE_TITLE = "Image Aspect Ratio Calculator — Photo Dimensions & 300 DPI";
 const DESCRIPTION =
@@ -40,9 +41,9 @@ const FEATURES: readonly V3FeatureItem[] = [
       "Reports your file’s genuine mathematical ratio without silently rounding off-by-one crops like 1080 × 1349 into 4:5.",
   },
   {
-    title: "3% Near-Match Detection",
+    title: "Exact-Pixel Near-Ratio Fixes",
     description:
-      "Automatically highlights when an awkward ratio like 400:267 (1200 × 801) is just 1 pixel away from standard 3:2.",
+      "Automatically highlights when an awkward ratio like 400:267 (1200 × 801) is within 3% of 3:2, and proposes exact whole-pixel Crop or Pad dimensions.",
   },
   {
     title: "Side-by-Side Frame Previews",
@@ -52,77 +53,45 @@ const FEATURES: readonly V3FeatureItem[] = [
   {
     title: "One-Click Studio Handoff",
     description:
-      "Pass your loaded image directly into Make Square, Change Ratio, or Screenshot Beautifier in memory without re-selecting the file.",
+      "Pass your loaded image and suggested target size straight into Change Ratio, Make Square, or Screenshot Beautifier in memory without re-selecting the file.",
   },
   {
     title: "EXIF-Aware Local Decoding",
     description:
-      "Respects phone camera orientation metadata and supports files up to 20 MB and 50 megapixels.",
+      "Respects phone camera orientation metadata directly in your browser up to 20 MB and 50 megapixels — verified locally beyond static math formulas.",
   },
   {
     title: "Zero Network Transfer",
     description:
-      "Your browser reads image dimensions locally on your device — private photos and unreleased designs stay offline.",
+      "Your browser reads image dimensions and exports adjusted frames locally on your device — private photos and unreleased designs stay offline.",
   },
 ];
 
 const NEAR_EXAMPLES: readonly [number, number, string][] = [
   [4032, 3024, "12 MP phone camera photo"],
+  [1024, 683, "Photo scaled to a 1024 px width"],
   [1200, 801, "Web export 1 px taller than 3:2"],
   [1080, 1349, "Portrait crop 1 px shorter than 4:5"],
   [3840, 2160, "4K UHD video frame"],
   [1170, 2532, "Modern iPhone screenshot"],
 ];
 
-const COMMON_RATIOS: [number, number][] = [
-  [1, 1],
-  [4, 3],
-  [3, 4],
-  [3, 2],
-  [2, 3],
-  [4, 5],
-  [5, 4],
-  [16, 9],
-  [9, 16],
-  [16, 10],
-  [21, 9],
-];
-
 function summarizeExample(w: number, h: number) {
   const wf = frac(BigInt(w));
   const hf = frac(BigInt(h));
   const [a, b] = simplifyRatio(wf, hf);
-  const val = approxNumber({ n: a, d: b });
   const decScaled = roundFrac({ n: a * 100n, d: b });
   const decStr = `${decScaled / 100n}.${(decScaled % 100n).toString().padStart(2, "0")}`.replace(
     /\.?0+$/,
     "",
   );
-  const exactCommon = COMMON_RATIOS.find(([x, y]) => a * BigInt(y) === b * BigInt(x));
-  if (exactCommon) {
-    return {
-      exact: `${a}:${b}`,
-      decimal: `${decScaled * b === a * 100n ? "" : "≈"}${decStr}:1`,
-      near: `${exactCommon[0]}:${exactCommon[1]} exact`,
-    };
-  }
-  const nearest = COMMON_RATIOS.map(([x, y]) => ({
-    x,
-    y,
-    diff: Math.abs(val / (x / y) - 1),
-  })).sort((p, q) => p.diff - q.diff)[0]!;
-  if (nearest.diff > 0.03) {
-    return {
-      exact: `${a}:${b}`,
-      decimal: `≈${decStr}:1`,
-      near: "Custom (outside 3%)",
-    };
-  }
-  const exactH = roundFrac(solve(frac(BigInt(nearest.x)), frac(BigInt(nearest.y)), wf, "height"));
+  const match = matchImageRatio(w, h);
   return {
     exact: `${a}:${b}`,
-    decimal: `≈${decStr}:1`,
-    near: `Near ${nearest.x}:${nearest.y} (${w} × ${exactH} exact)`,
+    decimal: `${decScaled * b === a * 100n ? "" : "≈"}${decStr}:1`,
+    near: match?.kind === "near"
+      ? `Near ${match.label} · ${match.adjustment}`
+      : match ? `${match.label} exact` : "Custom (outside 3%)",
   };
 }
 
@@ -130,12 +99,12 @@ const FAQS: readonly V3FaqItem[] = [
   {
     question: "Why does my cropped photo show an unfamiliar ratio like 400:267?",
     answer:
-      "Pixel dimensions are reduced by their greatest common divisor. If a 1200 × 800 (3:2) image is exported at 1200 × 801 by a single extra pixel, 1200 and 801 only share a divisor of 3 — giving 400:267. The inspector flags standard ratios within 3% so you can spot off-by-one crops immediately.",
+      "Pixel dimensions are reduced by their greatest common divisor. If a 1200 × 800 (3:2) image is exported at 1200 × 801 by a single extra pixel, 1200 and 801 only share a divisor of 3 — giving 400:267. The inspector flags standard ratios within 3%, shows exact crop or pad target pixels, and hands the photo straight into Change Aspect Ratio for one-click export.",
   },
   {
-    question: "Is my photo uploaded when checking its aspect ratio?",
+    question: "Is my photo uploaded when checking or fixing its aspect ratio?",
     answer:
-      "No. Your browser decodes the file locally on your computer or phone to read its width and height. Nothing is sent to a server.",
+      "No. Unlike cloud converters or AI chat boxes, your browser decodes the file locally on your device, checks EXIF orientation, previews 1:1 / 4:5 / 9:16 Fit and Fill frames, and exports adjusted PNG, JPG, or WebP files without any server transfer.",
   },
   {
     question: "What is the difference between aspect ratio and image resolution?",
@@ -188,13 +157,34 @@ export function ImageAspectRatioV3Content() {
               Design exports and phone captures often miss standard frames by a single pixel. Use
               this local photo size ratio calculator and aspect ratio finder to calculate aspect
               ratio from width and height, check megapixels and 300 DPI print dimensions, and
-              preview 1:1, 4:5, 9:16, and 16:9 framing in one click. Need to compute dimensions from
+              preview 1:1, 4:5, and 9:16 framing. Need to compute dimensions from
               width and height numbers without uploading a file? Open the{" "}
               <Link
                 to="/calculator"
                 className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
               >
                 aspect ratio calculator
+              </Link>
+              , compare screen cropping in the{" "}
+              <Link
+                to="/video-aspect-ratio"
+                className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                video aspect ratio simulator
+              </Link>
+              , scale{" "}
+              <Link
+                to="/ultrawide-aspect-ratio-calculator"
+                className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                ultrawide 21:9 resolutions
+              </Link>
+              , or read the visual{" "}
+              <Link
+                to="/what-is-aspect-ratio"
+                className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                aspect ratio guide
               </Link>
               .
             </>
@@ -285,6 +275,27 @@ export function ImageAspectRatioV3Content() {
               description:
                 "Compute missing dimensions from width/height numbers without needing an image file.",
               icon: <Calculator className="h-4 w-4" />,
+            },
+            {
+              to: "/video-aspect-ratio",
+              title: "Video Aspect Ratio Simulator",
+              description:
+                "Compare 16:9 widescreen, 9:16 vertical Reels/Shorts, and DCI 4K crop loss visually.",
+              icon: <Film className="h-4 w-4" />,
+            },
+            {
+              to: "/ultrawide-aspect-ratio-calculator",
+              title: "Ultrawide 21:9 Calculator",
+              description:
+                "Compare true 43:18 (3440 × 1440) and 64:27 monitor pixel grids against strict 21:9.",
+              icon: <Monitor className="h-4 w-4" />,
+            },
+            {
+              to: "/what-is-aspect-ratio",
+              title: "What Is Aspect Ratio?",
+              description:
+                "Visual guide covering width:height notation, exact vs. rounded pixels, and Fit vs. Fill.",
+              icon: <BookOpen className="h-4 w-4" />,
             },
           ],
         }}

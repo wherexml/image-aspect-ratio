@@ -52,6 +52,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { ERR_BYTES, ERR_DOWNLOAD, ERR_PIXELS, ERR_READ, isCandidateType } from "@/lib/image-input";
+import { matchImageRatio } from "@/lib/image-ratio-match";
 import {
   FIT,
   ZOOM_STEP,
@@ -87,7 +88,11 @@ import {
 } from "@/lib/square";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { copyPngBlobSafe, useImageCopySupported } from "@/lib/v2-clipboard";
-import { consumeV2PendingImage } from "@/lib/v2-image-handoff";
+import {
+  consumeV2PendingImage,
+  consumeV2PendingRatioPreset,
+  type V2RatioHandoffPreset,
+} from "@/lib/v2-image-handoff";
 
 type LoadedImage = {
   img: HTMLImageElement;
@@ -583,8 +588,59 @@ export function StudioFrameEditorV2({
     [notifyAbortListeners],
   );
 
+  const loadedNearMatch = useMemo(() => {
+    if (mode !== "ratio" || !loaded) return null;
+    const matched = matchImageRatio(loaded.width, loaded.height);
+    if (!matched || matched.kind !== "near") return null;
+    if (matched.targetWidth > EDGE_MAX || matched.targetHeight > EDGE_MAX) return null;
+    return matched;
+  }, [mode, loaded]);
+
+  const applyRatioTarget = useCallback(
+    (
+      preset: V2RatioHandoffPreset,
+      sourceImage?: { width: number; height: number } | null,
+    ) => {
+      const matchedPreset = V2_RATIO_PRESETS.find(
+        r => r.id === preset.ratioLabel && r.id !== "custom",
+      );
+      if (matchedPreset) {
+        setRatioId(matchedPreset.id);
+      } else {
+        setRatioId("custom");
+        setCustomRatioW(String(preset.ratioW));
+        setCustomRatioH(String(preset.ratioH));
+      }
+      const validTarget =
+        preset.targetWidth >= EDGE_MIN &&
+        preset.targetWidth <= EDGE_MAX &&
+        preset.targetHeight >= EDGE_MIN &&
+        preset.targetHeight <= EDGE_MAX;
+      if (validTarget) {
+        setWidthText(String(preset.targetWidth));
+        setLastValidSize({ width: preset.targetWidth, height: preset.targetHeight });
+      }
+      setLastPreset(preset.framing);
+      if (sourceImage && validTarget) {
+        setPlacement(
+          preset.framing === "fill"
+            ? fillPlacement(
+                sourceImage.width,
+                sourceImage.height,
+                preset.targetWidth,
+                preset.targetHeight,
+              )
+            : FIT,
+        );
+      } else {
+        setPlacement(FIT);
+      }
+    },
+    [],
+  );
+
   const readFile = useCallback(
-    async (file?: File | null) => {
+    async (file?: File | null, handoffPreset?: V2RatioHandoffPreset | null) => {
       if (!file) return;
       const id = ++generationRef.current;
       notifyAbortListeners();
@@ -618,21 +674,26 @@ export function StudioFrameEditorV2({
         }
         if (!img.naturalWidth || !img.naturalHeight) throw new Error("decode");
         if (img.naturalWidth * img.naturalHeight > INPUT_MAX_PIXELS) throw new Error("pixels");
+        const nextLoaded = {
+          img,
+          url,
+          name: file.name || "Pasted image",
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        };
         setLoaded(prev => {
           if (prev) {
             URL.revokeObjectURL(prev.url);
             urlsRef.current.delete(prev.url);
           }
-          return {
-            img,
-            url,
-            name: file.name || "Pasted image",
-            width: img.naturalWidth,
-            height: img.naturalHeight,
-          };
+          return nextLoaded;
         });
-        setPlacement(FIT);
-        setLastPreset("fit");
+        if (handoffPreset && mode === "ratio") {
+          applyRatioTarget(handoffPreset, nextLoaded);
+        } else {
+          setPlacement(FIT);
+          setLastPreset("fit");
+        }
         trackingRef.current.imageRead(`${img.naturalWidth}x${img.naturalHeight}:${file.size}`);
       } catch (err) {
         URL.revokeObjectURL(url);
@@ -645,13 +706,14 @@ export function StudioFrameEditorV2({
         if (id === generationRef.current) setReading(false);
       }
     },
-    [fileController, notifyAbortListeners],
+    [applyRatioTarget, fileController, mode, notifyAbortListeners],
   );
 
   useEffect(() => {
     const pending = consumeV2PendingImage();
-    if (pending) void readFile(pending);
-  }, [readFile]);
+    const pendingPreset = mode === "ratio" ? consumeV2PendingRatioPreset() : null;
+    if (pending) void readFile(pending, pendingPreset);
+  }, [mode, readFile]);
 
   const clearImage = useCallback(() => {
     generationRef.current++;
@@ -1200,6 +1262,41 @@ export function StudioFrameEditorV2({
           </div>
 
           <div className="v2-panel space-y-5">
+            {mode === "ratio" && loaded && loadedNearMatch && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground"
+                data-testid="v2-editor-near-match"
+              >
+                <span>
+                  Near <strong className="font-semibold text-foreground">{loadedNearMatch.label}</strong>
+                  {" · "}
+                  <span className="num">{loadedNearMatch.adjustment}</span>
+                </span>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    applyRatioTarget(
+                      {
+                        ratioLabel: loadedNearMatch.label,
+                        ratioW: loadedNearMatch.ratioW,
+                        ratioH: loadedNearMatch.ratioH,
+                        targetWidth: loadedNearMatch.targetWidth,
+                        targetHeight: loadedNearMatch.targetHeight,
+                        framing: loadedNearMatch.action === "crop" ? "fill" : "fit",
+                      },
+                      loaded,
+                    );
+                    setExportError("");
+                    trackingRef.current.preset("near_fix");
+                  }}
+                  className="v2-btn v2-btn--outline v2-btn--sm"
+                  data-testid="v2-editor-apply-near"
+                >
+                  <span>Apply exact size</span>
+                </Button>
+              </div>
+            )}
+
             {mode === "ratio" && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">

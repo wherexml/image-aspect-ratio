@@ -11,7 +11,7 @@ import {
 
 const TITLE = "Ultrawide Aspect Ratio Calculator — True Pixel Ratios & 21:9";
 const DESCRIPTION =
-  "Free ultrawide aspect ratio calculator. Scale 3440×1440, 2560×1080 and other resolutions using exact ratios, or compare strict 21:9.";
+  "Free ultrawide aspect ratio calculator. Scale 3440×1440 (43:18) and 2560×1080 (64:27) vs. strict 21:9, or inspect ultrawide screenshots locally with zero upload.";
 
 /** Prefix rounded values with an approximation sign; exact values stay plain. */
 const px = (value: string, exact: boolean) => `${exact ? "" : "≈ "}${value} px`;
@@ -61,11 +61,21 @@ const ULTRAWIDE_RELATED_TOOLS = [
     title: "Instagram Reel aspect ratio",
     description: "Plan 9:16 Reels frames and verify how wide visuals crop on profile grids.",
   },
+  {
+    to: "/",
+    title: "Image aspect ratio checker",
+    description: "Drop an ultrawide screenshot to verify pixel ratio & off-by-one crops offline.",
+  },
+  {
+    to: "/what-is-aspect-ratio",
+    title: "What is aspect ratio? Visual guide",
+    description: "Understand exact ratio math, Fit vs. Fill padding, and common display dimensions.",
+  },
 ] as const;
 
 export const Route = createFileRoute("/ultrawide-aspect-ratio-calculator")({
   head: () => ({
-    scripts: seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-29"),
+    scripts: seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-30"),
     meta: previewSeoMeta(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator"),
     links: seoLinks("/ultrawide-aspect-ratio-calculator"),
   }),

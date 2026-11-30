@@ -156,7 +156,7 @@ function VideoAspectRatioV3Page() {
         overview={{
           eyebrow: "Timeline & Reframing Geometry",
           heading: "Plan 16:9, 9:16 & Cinema Crops Before You Render",
-          lead: "Modern video delivery rarely targets a single screen: one shoot often feeds a 16:9 YouTube master, a 9:16 Reels/TikTok vertical cut, and a 4:5 feed teaser. Compare exact frame retention, letterbox bars, and DCI vs. UHD 4K containers in one view.",
+          lead: "Modern video delivery rarely targets a single screen: one shoot often feeds a 16:9 YouTube master, a 9:16 Reels/TikTok vertical cut, and a 4:5 feed teaser. Compare exact frame retention, letterbox bars, and DCI vs. UHD 4K containers — then inspect exported thumbnails or test 9:16 overlay zones locally in browser without uploading any files.",
         }}
         howTo={{
           heading: "How to Check Video Aspect Ratio & Reframing Loss",

@@ -34,6 +34,8 @@ Image begins empty and has no manual numeric tools. Read-only dimensions, ratio/
 
 Manual modes retain independent target dimensions and known sides. Reset restores the established defaults; selecting a different presentation order must never redefine default state. BigInt fractions remain authoritative; floating-point approximations are for drawing only. Copy never substitutes a nearby common ratio or reports success after failure.
 
+The photo inspector compares a decoded file to the familiar frames listed in the homepage examples. When the ratio differs by at most 3% relative to a frame, the result shows the nearest frame and exact whole-pixel dimensions. It compares a pure crop with a pure pad, choosing the smaller total change in width and height (crop on ties). An exact match or a file outside the tolerance needs no adjustment hint. Copy always returns the source ratio.
+
 General presets run from narrow to wide, ten primary choices plus 2:1 in More. Social examples of the same ratio run small-to-large, comparisons last. Ultrawide uses ascending commercial sizes, followed by the 32:9 example and strict 21:9. Stable preset IDs/original indices connect selection to restoration. Details: [components](../src/components/README.md).
 
 ## Make image square (TASK-9, implemented 2026-11-07; released 2026-11-11)

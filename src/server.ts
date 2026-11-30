@@ -33,7 +33,10 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   console.error(consumeLastCapturedError() ?? new Error(`h3 swallowed SSR error: ${body}`));
   return new Response(renderErrorPage(), {
     status: 500,
-    headers: { "content-type": "text/html; charset=utf-8" },
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "Cache-Control": "private, no-store",
+    },
   });
 }
 
@@ -94,17 +97,32 @@ const app = {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response);
-      if ((!site.indexable || isPreviewRoute) && normalized.headers.get("content-type")?.includes("text/html")) {
+      if (normalized.headers.get("content-type")?.includes("text/html")) {
         const headers = new Headers(normalized.headers);
-        headers.set("X-Robots-Tag", isPreviewRoute ? "noindex, nofollow" : robotsDirective());
-        return new Response(normalized.body, {status: normalized.status, statusText: normalized.statusText, headers});
+        if (normalized.status === 200) {
+          // Ensure edge nodes and crawlers revalidate SSR HTML so old chunk hashes are never requested after a deploy.
+          headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+        } else if (normalized.status >= 400) {
+          headers.set("Cache-Control", "no-cache");
+        }
+        if (!site.indexable || isPreviewRoute) {
+          headers.set("X-Robots-Tag", isPreviewRoute ? "noindex, nofollow" : robotsDirective());
+        }
+        return new Response(normalized.body, {
+          status: normalized.status,
+          statusText: normalized.statusText,
+          headers,
+        });
       }
       return normalized;
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
         status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "Cache-Control": "private, no-store",
+        },
       });
     }
   },
