@@ -125,10 +125,15 @@ function manifestIcons(): { size: number; path: string }[] {
   return [...icons, ...actionIcons].map(([size, path]) => ({ size: Number(size), path }));
 }
 
+/** Hex colours compare case-insensitively: `#d96a1b` and `#D96A1B` render identically. */
+function normaliseValue(value: string): string {
+  return value.replace(/#[0-9a-fA-F]{3,8}\b/g, (hex) => hex.toLowerCase());
+}
+
 function declarations(text: string): [string, string][] {
   const pairs: [string, string][] = [];
   for (const match of text.matchAll(/(--arc-[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    pairs.push([match[1] ?? "", (match[2] ?? "").trim()]);
+    pairs.push([match[1] ?? "", normaliseValue((match[2] ?? "").trim())]);
   }
   return pairs;
 }
@@ -298,7 +303,13 @@ describe("design tokens", () => {
   it("matches the spec values for light and dark schemes", () => {
     for (const scheme of ["light", "dark"] as const) {
       const declared = Object.fromEntries(popupTokens[scheme]);
-      expect(declared).toMatchObject(EXPECTED_TOKENS[scheme]);
+      const expected = Object.fromEntries(
+        Object.entries(EXPECTED_TOKENS[scheme]).map(([name, value]) => [
+          name,
+          normaliseValue(value),
+        ]),
+      );
+      expect(declared).toMatchObject(expected);
     }
   });
 });

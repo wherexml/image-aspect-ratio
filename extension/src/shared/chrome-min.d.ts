@@ -53,6 +53,7 @@ declare namespace chrome {
       id?: number;
       windowId: number;
       active: boolean;
+      incognito: boolean;
     }
 
     interface QueryInfo {
@@ -91,7 +92,11 @@ declare namespace chrome {
     }
 
     function create(createProperties: CreateProperties, callback?: () => void): string | number;
-    function removeAll(): Promise<void>;
+    /**
+     * Callback form only: removeAll() gained its Promise return in Chrome 123, and the manifest
+     * declares minimum_chrome_version 116. Check runtime.lastError inside the callback.
+     */
+    function removeAll(callback?: () => void): void;
     const onClicked: events.Event<(info: OnClickData, tab?: tabs.Tab) => void>;
   }
 
@@ -145,6 +150,21 @@ declare namespace chrome {
 
     const local: StorageArea;
     const session: StorageArea;
+  }
+
+  namespace extension {
+    /** True in the private-window (incognito / InPrivate) process of a split-mode extension. */
+    const inIncognitoContext: boolean;
+  }
+
+  namespace windows {
+    interface Window {
+      id?: number;
+      incognito: boolean;
+    }
+
+    function getAll(): Promise<Window[]>;
+    const onRemoved: events.Event<(windowId: number) => void>;
   }
 
   namespace action {

@@ -1,0 +1,216 @@
+/* Fixture styles. Every size and background lives here, so fixture.html carries no inline
+   style attributes and the page's strict `style-src 'self'` policy produces no violations. */
+
+:root {
+  color-scheme: light dark;
+  --fx-fg: #182332;
+  --fx-muted: #5a6b7b;
+  --fx-border: #c7d2dc;
+  --fx-bg: #f4f7fa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+  font:
+    14px/1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color: var(--fx-fg);
+  background: var(--fx-bg);
+}
+
+h1 {
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+
+.intro {
+  margin: 0 0 20px;
+  color: var(--fx-muted);
+  max-width: 70ch;
+}
+
+.items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+/* Each cell contains its own overflow, so wide media never spills into a neighbouring case and
+   changes what the picker hits; the measured media keeps its own size. */
+.item {
+  min-width: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--fx-border);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+/* f08 (640 px video) takes a full row so f09 never sits beneath it. */
+.item-wide {
+  grid-column: 1 / -1;
+}
+
+.item figcaption {
+  margin: 0 0 8px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.item .note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+
+/* Media boxes. Sizes are explicit CSS px so the inspector reads a known display box. */
+.b-320x180 {
+  width: 320px;
+  height: 180px;
+}
+.b-200 {
+  width: 200px;
+  height: 200px;
+}
+.b-320x240 {
+  width: 320px;
+  height: 240px;
+}
+.b-160x90 {
+  width: 160px;
+  height: 90px;
+}
+.b-180x320 {
+  width: 180px;
+  height: 320px;
+}
+.b-216x270 {
+  width: 216px;
+  height: 270px;
+}
+.b-400 {
+  width: 400px;
+  height: 400px;
+}
+.b-300x200 {
+  width: 300px;
+  height: 200px;
+}
+.b-96 {
+  width: 96px;
+  height: 96px;
+}
+.b-120x60 {
+  width: 120px;
+  height: 60px;
+}
+.b-640x360 {
+  width: 640px;
+  height: 360px;
+}
+.b-400x225 {
+  width: 400px;
+  height: 225px;
+}
+.b-400x210 {
+  width: 400px;
+  height: 210px;
+}
+
+img,
+video,
+canvas {
+  display: block;
+}
+
+.fit-cover {
+  object-fit: cover;
+}
+.fit-contain {
+  object-fit: contain;
+}
+
+.pe-none {
+  pointer-events: none;
+}
+
+/* f08: transparent overlay above the video. */
+.stack {
+  position: relative;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+/* f10: cover background image. */
+.f10bg {
+  background: url("assets/hero-1600x900.png") center / cover no-repeat;
+}
+
+/* f11: gradient only, no measurable image. */
+.f11grad {
+  background: linear-gradient(135deg, #1c5641, #d96a1b);
+}
+
+/* f17: image-set background with a cover size. */
+.f17bg {
+  background-image: -webkit-image-set(
+    url("assets/set-800x450.png") 1x,
+    url("assets/set-1600x900.png") 2x
+  );
+  background-image: image-set(
+    url("assets/set-800x450.png") 1x,
+    url("assets/set-1600x900.png") 2x
+  );
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+iframe {
+  border: 0;
+}
+
+/* Harness toolbar, shown only when fixture.js runs with ?harness=1. */
+.harness {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 0 0 16px;
+  border: 1px solid var(--fx-border);
+  border-radius: 10px;
+  background: #fff8f0;
+}
+
+.harness button {
+  font: inherit;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--fx-border);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--fx-fg);
+  cursor: pointer;
+}
+
+.harness .primary {
+  background: #d96a1b;
+  color: #182332;
+  border-color: #d96a1b;
+  font-weight: 600;
+}

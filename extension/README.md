@@ -8,8 +8,9 @@ This directory is an isolated workspace. It has no dependencies of its own and r
 install (`vite`, `vitest`, `typescript`). Nothing here is part of the website build, and the root
 `npm test` does not run these tests.
 
-> Status: scaffold. The build pipeline, manifest and icons are in place. The inspector, picker
-> and popup calculator are added in a later commit.
+> Status: implementation complete (inspector, picker, right-click resolver, popup with Inspect
+> and Calculator tabs). Store submission is gated on installed-browser acceptance and on the
+> published privacy policy; see `docs/submission-checklist.md`.
 
 ## Requirements
 
@@ -29,9 +30,11 @@ Run from `extension/`, or from the repository root with `npm --prefix extension 
 | `npm run typecheck` | Type-checks `src/`, `tests/` and `vitest.config.ts`                   |
 | `npm run icons`     | Regenerates the PNG icons from the favicon geometry                   |
 
-From the repository root, the tests also run with
+From the repository root, run `npm --prefix extension test` and
+`npm --prefix extension run typecheck`; the tests also run with
 `npx vitest run --config extension/vitest.config.ts`. Lint runs from the root with
-`npm run lint`; extension files follow the root ESLint and Prettier rules.
+`npm run lint` or `npx eslint extension/`; extension files follow the root ESLint and Prettier
+rules (100 columns, double quotes, trailing commas).
 
 ### Build
 
@@ -89,13 +92,33 @@ enable **Allow in Incognito** (Chrome) or **Allow in InPrivate** (Edge) on the d
 ## Release workflow
 
 1. Bump `version` in `src/manifest.json` (`x.y.z`).
-2. If the favicon changed, run `npm run icons` and commit the PNGs.
-3. Run `npm run typecheck`, `npm test`, and `npm run lint` from the repository root.
-4. Run `npm run pack`. Check that both zips exist in `releases/` and that `npm test` passes
-   again, now including the `dist/` checks.
+2. If the favicon changed, run `npm --prefix extension run icons` and commit the PNGs.
+3. From the repository root run `npm --prefix extension run typecheck`,
+   `npm --prefix extension test` and `npm run lint`.
+4. Run `npm --prefix extension run pack`. Check that both store-specific zips exist in
+   `releases/` and that `npm --prefix extension test` passes again, now including the `dist/`
+   checks.
 5. Commit the source changes. Never commit `dist/`, `releases/`, `.crx` or `.pem` files.
 6. Upload the Chrome zip to the Chrome Web Store dashboard and the Edge zip to Partner Center.
    Submission requires separate authorization, and the privacy page must be live first.
+
+## Behavior notes
+
+- **Storage.** The latest measurement lives in `chrome.storage.session`. Private-window
+  (Incognito / InPrivate) measurements, notices and calculator values use separate `.private`
+  keys chosen from browser-supplied context (`sender.tab.incognito`,
+  `extension.inIncognitoContext`), and are removed when the last private window closes. Normal
+  calculator values persist in `chrome.storage.local`; only validated numbers and allowlisted
+  choices are stored.
+- **Picker isolation.** While picking, the overlay stops pointer, mouse, click and context-menu
+  events from bubbling to page listeners. A page listener registered in the capture phase on
+  `window` or `document` still runs first; an isolated-world script cannot prevent that.
+- **Network.** The only request the inspector can cause is an image probe (`new Image()`) for a
+  responsive image, background or image button; on a cache miss it goes to the image's original
+  host.
+- **Fixture.** Each resolver case uses its own image URL (`?case=`), except the two f07 copies.
+  f18 uses undecodable inline image data, so its broken-image diagnostic is the only expected
+  console entry.
 
 ## Open questions
 
