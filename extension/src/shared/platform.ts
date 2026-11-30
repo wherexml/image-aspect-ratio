@@ -10,9 +10,15 @@ interface LooseChrome {
     id?: string;
     sendMessage?: (message: unknown) => Promise<unknown>;
   };
+  i18n?: {
+    getUILanguage?: () => string;
+  };
   storage?: {
     local?: chrome.storage.StorageArea;
     session?: chrome.storage.StorageArea;
+    onChanged?: chrome.events.Event<
+      (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void
+    >;
   };
   tabs?: { query?: typeof chrome.tabs.query };
   commands?: { getAll?: typeof chrome.commands.getAll };
@@ -164,6 +170,40 @@ export async function injectFunc<Args extends unknown[], Result>(
   });
   const own = results.find((entry) => entry.frameId === frameId);
   return own?.result;
+}
+
+/** The browser UI language tag (e.g. "zh-CN", "en-US"), or "en" if unavailable. */
+export function browserUiLanguage(): string {
+  try {
+    const fromExt = api()?.i18n?.getUILanguage?.();
+    if (typeof fromExt === "string" && fromExt.trim() !== "") return fromExt;
+  } catch {
+    // Fall back to navigator.language outside extension contexts.
+  }
+  if (
+    typeof navigator !== "undefined" &&
+    typeof navigator.language === "string" &&
+    navigator.language
+  ) {
+    return navigator.language;
+  }
+  return "en";
+}
+
+/** Subscribes to chrome.storage.onChanged when available. Returns an unsubscribe callback. */
+export function onStorageChanged(
+  listener: (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void,
+): () => void {
+  const evt = api()?.storage?.onChanged;
+  if (!evt || typeof evt.addListener !== "function") return () => undefined;
+  evt.addListener(listener);
+  return () => {
+    try {
+      evt.removeListener(listener);
+    } catch {
+      // Ignore listener teardown errors in closed contexts.
+    }
+  };
 }
 
 export { hasChrome };

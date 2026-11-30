@@ -1,19 +1,35 @@
-// The dialog card (spec §3.7). role="dialog", aria-label="Aspect ratio details". It renders a
-// pure view model built by the controller, using textContent and createElement only (zero
-// innerHTML). Copy uses the Clipboard API with a shadow-textarea execCommand fallback for http:
-// pages, and announces success or failure through an aria-live region. A model refresh keeps
-// focus on the equivalent control instead of jumping back to the first button.
+// The dialog card (role="dialog"). It renders a pure localized view model built by the
+// controller, using textContent and createElement only (zero innerHTML). Copy uses the
+// Clipboard API with a shadow-textarea execCommand fallback for http: pages, and announces
+// success or failure through an aria-live region. Web actions trigger on-demand local image
+// or dimension handoff into imageaspectratio.com when clicked.
 
 import { copyToClipboard } from "../../shared/clipboard";
 import type { LinkSpec } from "../../shared/links";
-import type { MediaKind } from "../../shared/types";
+import type { FitState, MediaKind } from "../../shared/types";
 
-/** Clipboard payloads. `css` is the full declaration, e.g. `aspect-ratio: 16 / 9;`. */
-export interface CardCopy {
-  size: string | null;
-  ratio: string | null;
-  css: string | null;
-  summary: string | null;
+export interface CardCopyItem {
+  key: string;
+  label: string;
+  text: string;
+}
+
+export interface CardFactRow {
+  label: string;
+  value: string;
+  note?: string | null;
+  mono?: boolean;
+}
+
+export interface CardStrings {
+  ariaLabel: string;
+  closeLabel: string;
+  copyHeading: string;
+  webHeading: string;
+  pickAnother: string;
+  copied: string;
+  copyFailed: string;
+  opening: string;
 }
 
 export interface CardModel {
@@ -21,22 +37,23 @@ export interface CardModel {
   chipLabel: string;
   ratio: string | null;
   decimalOrientation: string | null;
-  naturalLine: string | null;
-  naturalNote: string | null;
-  renderedLine: string;
-  matchLine: string | null;
-  hintLine: string | null;
+  facts: CardFactRow[];
+  fitState: FitState;
   fitText: string;
   fitDestructive: boolean;
   duplicatesLine: string | null;
-  copy: CardCopy;
+  copyItems: CardCopyItem[];
   links: LinkSpec[];
   showPickAnother: boolean;
+  /** True while an image capture / handoff is in flight; survives card rerenders. */
+  actionPending?: boolean;
+  strings: CardStrings;
 }
 
 export interface CardHandlers {
   onClose(): void;
   onPickAnother(): void;
+  onOpenAction?(spec: LinkSpec): Promise<void>;
 }
 
 export interface Card {
@@ -62,7 +79,7 @@ const COPY_BUFFER_CLASS = "arc-copy-buffer";
 /** Data attribute naming each control, used to keep focus across model refreshes. */
 const KEY_ATTR = "data-arc-key";
 
-/** Creates the card. The controller feeds it a view model and wires close / pick-another. */
+/** Creates the card. The controller feeds it a view model and wires close / pick-another / handoff. */
 export function createCard(container: HTMLElement, handlers: CardHandlers): Card {
   const timers = new Set<number>();
 
@@ -77,6 +94,7 @@ export function createCard(container: HTMLElement, handlers: CardHandlers): Card
   const head = el("div", { className: "arc-card-head" });
   const chip = el("span", { className: "arc-chip" });
   const close = el("button", { className: "arc-close", text: "\u00D7" });
+  close.type = "button";
   close.setAttribute("aria-label", "Close");
   close.setAttribute(KEY_ATTR, "close");
   close.addEventListener("click", () => handlers.onClose());
@@ -88,6 +106,16 @@ export function createCard(container: HTMLElement, handlers: CardHandlers): Card
   container.appendChild(element);
 
   let firstButton: HTMLButtonElement | null = null;
+  let currentStrings: CardStrings = {
+    ariaLabel: "Aspect ratio details",
+    closeLabel: "Close",
+    copyHeading: "Click to copy",
+    webHeading: "Web tools",
+    pickAnother: "Pick another",
+    copied: "Copied",
+    copyFailed: "Copy failed",
+    opening: "Opening…",
+  };
 
   const announce = (text: string): void => {
     live.textContent = text;
@@ -99,9 +127,9 @@ export function createCard(container: HTMLElement, handlers: CardHandlers): Card
       bufferClass: COPY_BUFFER_CLASS,
       source: button,
     }).then((ok) => {
-      const message = ok ? "Copied" : "Copy failed";
+      const message = ok ? `\u2713 ${currentStrings.copied}` : currentStrings.copyFailed;
       button.textContent = message;
-      announce(message);
+      announce(ok ? currentStrings.copied : currentStrings.copyFailed);
       const timer = window.setTimeout(() => {
         button.textContent = label;
         timers.delete(timer);
@@ -110,11 +138,12 @@ export function createCard(container: HTMLElement, handlers: CardHandlers): Card
     });
   };
 
-  const copyButton = (key: string, label: string, text: string): HTMLButtonElement => {
-    const button = el("button", { className: "arc-copy", text: label });
+  const copyButton = (item: CardCopyItem): HTMLButtonElement => {
+    const button = el("button", { className: "arc-copy", text: item.label });
     button.type = "button";
-    button.setAttribute(KEY_ATTR, key);
-    button.addEventListener("click", () => runCopy(text, button, label));
+    button.title = item.text;
+    button.setAttribute(KEY_ATTR, item.key);
+    button.addEventListener("click", () => runCopy(item.text, button, item.label));
     return button;
   };
 
@@ -127,57 +156,84 @@ export function createCard(container: HTMLElement, handlers: CardHandlers): Card
     return active.getAttribute(KEY_ATTR);
   };
 
+  const fitPrefix = (state: FitState): string => {
+    if (state === "stretched") return "\u26A0 ";
+    if (state === "exact" || state === "unscaled") return "\u2713 ";
+    return "";
+  };
+
   const setModel = (model: CardModel): void => {
     const keepFocus = focusedKey();
+    currentStrings = model.strings;
+    element.setAttribute("aria-label", model.strings.ariaLabel);
+    close.setAttribute("aria-label", model.strings.closeLabel);
     chip.textContent = model.chipLabel;
     body.replaceChildren();
     firstButton = null;
 
-    if (model.ratio !== null) {
-      body.appendChild(el("p", { className: "arc-ratio arc-mono", text: model.ratio }));
-    }
-    if (model.decimalOrientation !== null) {
-      body.appendChild(el("p", { className: "arc-line arc-mono", text: model.decimalOrientation }));
-    }
-    if (model.naturalLine !== null) {
-      body.appendChild(el("p", { className: "arc-line arc-mono", text: model.naturalLine }));
-    }
-    if (model.naturalNote !== null) {
-      body.appendChild(el("p", { className: "arc-line arc-muted", text: model.naturalNote }));
-    }
-    body.appendChild(el("p", { className: "arc-line arc-muted", text: model.renderedLine }));
-    if (model.matchLine !== null) {
-      body.appendChild(el("p", { className: "arc-line", text: model.matchLine }));
-    }
-    if (model.hintLine !== null) {
-      body.appendChild(el("p", { className: "arc-line arc-muted", text: model.hintLine }));
+    if (model.ratio !== null || model.decimalOrientation !== null) {
+      const hero = el("div", { className: "arc-hero" });
+      if (model.ratio !== null) {
+        hero.appendChild(el("p", { className: "arc-ratio arc-mono", text: model.ratio }));
+      }
+      if (model.decimalOrientation !== null) {
+        hero.appendChild(
+          el("p", { className: "arc-sub arc-mono", text: model.decimalOrientation }),
+        );
+      }
+      body.appendChild(hero);
     }
 
-    const fit = el("p", { className: "arc-fit", text: model.fitText });
+    if (model.facts.length > 0) {
+      const factsBox = el("div", { className: "arc-facts" });
+      for (const row of model.facts) {
+        const line = el("div", { className: "arc-fact-row" });
+        line.appendChild(el("span", { className: "arc-fact-label", text: row.label }));
+        const valWrap = el("div", { className: "arc-fact-val-wrap" });
+        valWrap.appendChild(
+          el("span", {
+            className: row.mono ? "arc-fact-val arc-mono" : "arc-fact-val",
+            text: row.value,
+          }),
+        );
+        if (row.note) {
+          valWrap.appendChild(el("span", { className: "arc-fact-note", text: row.note }));
+        }
+        line.appendChild(valWrap);
+        factsBox.appendChild(line);
+      }
+      body.appendChild(factsBox);
+    }
+
+    const fit = el("p", {
+      className: "arc-fit",
+      text: `${fitPrefix(model.fitState)}${model.fitText}`,
+    });
     fit.setAttribute("data-destructive", model.fitDestructive ? "true" : "false");
+    fit.setAttribute("data-state", model.fitState);
     body.appendChild(fit);
 
     if (model.duplicatesLine !== null) {
       body.appendChild(el("p", { className: "arc-line arc-muted", text: model.duplicatesLine }));
     }
 
-    const copyRow = el("div", { className: "arc-row" });
-    const copyEntries: [string, string, string | null][] = [
-      ["copy-size", model.copy.size ?? "", model.copy.size],
-      ["copy-ratio", model.copy.ratio ?? "", model.copy.ratio],
-      ["copy-css", "CSS", model.copy.css],
-      ["copy-summary", "Summary", model.copy.summary],
-    ];
-    for (const [key, label, text] of copyEntries) {
-      if (text === null || label === "") continue;
-      const button = copyButton(key, label, text);
-      if (firstButton === null) firstButton = button;
-      copyRow.appendChild(button);
+    if (model.copyItems.length > 0) {
+      const copySection = el("div", { className: "arc-section" });
+      copySection.appendChild(
+        el("p", { className: "arc-section-title", text: model.strings.copyHeading }),
+      );
+      const copyRow = el("div", { className: "arc-row" });
+      for (const item of model.copyItems) {
+        const button = copyButton(item);
+        if (firstButton === null) firstButton = button;
+        copyRow.appendChild(button);
+      }
+      copySection.appendChild(copyRow);
+      body.appendChild(copySection);
     }
-    if (copyRow.childElementCount > 0) body.appendChild(copyRow);
 
     if (model.showPickAnother) {
-      const pick = el("button", { className: "arc-outline", text: "Pick another" });
+      const pick = el("button", { className: "arc-outline", text: model.strings.pickAnother });
       pick.type = "button";
       pick.setAttribute(KEY_ATTR, "pick-another");
       pick.addEventListener("click", () => handlers.onPickAnother());
@@ -186,15 +242,53 @@ export function createCard(container: HTMLElement, handlers: CardHandlers): Card
     }
 
     if (model.links.length > 0) {
-      const links = el("div", { className: "arc-links" });
-      for (const spec of model.links) {
-        const anchor = el("a", { text: spec.label });
-        anchor.href = spec.href;
-        anchor.target = spec.target;
-        anchor.rel = spec.rel;
-        links.appendChild(anchor);
-      }
-      body.appendChild(links);
+      const webSection = el("div", { className: "arc-section" });
+      webSection.appendChild(
+        el("p", { className: "arc-section-title", text: model.strings.webHeading }),
+      );
+      const actions = el("div", { className: "arc-links" });
+      model.links.forEach((spec, idx) => {
+        const canHandoff = Boolean(
+          handlers.onOpenAction && (spec.carriesImage || spec.carriesDims),
+        );
+        const cls = spec.primary ? "arc-action arc-action-primary" : "arc-action";
+        if (canHandoff && handlers.onOpenAction) {
+          const btn = el("button", { className: cls });
+          btn.type = "button";
+          btn.setAttribute(KEY_ATTR, `action-${idx}`);
+          btn.disabled = model.actionPending === true;
+          const textSpan = el("span", {
+            text: model.actionPending === true ? model.strings.opening : spec.label,
+          });
+          const arrow = el("span", { className: "arc-arrow", text: "\u2197" });
+          btn.append(textSpan, arrow);
+          btn.addEventListener("click", () => {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            textSpan.textContent = currentStrings.opening;
+            void handlers.onOpenAction!(spec).finally(() => {
+              if (btn.isConnected) {
+                btn.disabled = false;
+                textSpan.textContent = spec.label;
+              }
+            });
+          });
+          if (firstButton === null) firstButton = btn;
+          actions.appendChild(btn);
+        } else {
+          const anchor = el("a", { className: cls });
+          anchor.href = spec.href;
+          anchor.target = spec.target;
+          anchor.rel = spec.rel;
+          anchor.append(
+            el("span", { text: spec.label }),
+            el("span", { className: "arc-arrow", text: "\u2197" }),
+          );
+          actions.appendChild(anchor);
+        }
+      });
+      webSection.appendChild(actions);
+      body.appendChild(webSection);
     }
 
     if (keepFocus !== null) {

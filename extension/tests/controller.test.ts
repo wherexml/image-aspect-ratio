@@ -87,8 +87,10 @@ afterEach(() => {
 describe("CSS copy wiring (P1-6)", () => {
   it("gives the card the full declaration, not the bare ratio", () => {
     const { model } = buildModel(lock());
-    expect(model.copy.ratio).toBe("16:9");
-    expect(model.copy.css).toBe("aspect-ratio: 16 / 9;");
+    expect(model.copyItems.find((item) => item.key === "copy-ratio")?.text).toBe("16:9");
+    expect(model.copyItems.find((item) => item.key === "copy-css")?.text).toBe(
+      "aspect-ratio: 16 / 9;",
+    );
   });
 
   it("copies the declaration from the actual card CSS button via the Clipboard API", async () => {
@@ -97,7 +99,9 @@ describe("CSS copy wiring (P1-6)", () => {
     const card = createCard(document.body, HANDLERS);
     card.setModel(buildModel(lock()).model);
 
-    const css = [...card.element.querySelectorAll("button")].find((b) => b.textContent === "CSS");
+    const css = [...card.element.querySelectorAll("button")].find(
+      (b) => b.getAttribute("data-arc-key") === "copy-css",
+    );
     css?.click();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith("aspect-ratio: 16 / 9;");
@@ -116,7 +120,9 @@ describe("CSS copy wiring (P1-6)", () => {
     });
     const card = createCard(document.body, HANDLERS);
     card.setModel(buildModel(lock()).model);
-    const css = [...card.element.querySelectorAll("button")].find((b) => b.textContent === "CSS");
+    const css = [...card.element.querySelectorAll("button")].find(
+      (b) => b.getAttribute("data-arc-key") === "copy-css",
+    );
     css?.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(copied).toBe("aspect-ratio: 16 / 9;");
@@ -131,11 +137,12 @@ describe("SVG viewBox (P1-9)", () => {
       facts: facts({ kind: "svg", natural: { w: 24, h: 24 }, naturalSource: "viewBox" }),
     });
     const { model, record } = buildModel(state);
-    expect(model.naturalLine).toBe("24 × 24 viewBox units");
-    expect(model.naturalNote).toBe("viewBox units, not pixels");
-    expect(model.matchLine).toBeNull();
-    expect(model.copy.size).toBeNull();
-    expect(model.copy.summary).toBeNull();
+    const original = model.facts.find((row) => row.label === "Original");
+    expect(original?.value).toBe("24 × 24 viewBox units");
+    expect(original?.note).toBe("viewBox units, not pixels");
+    expect(model.facts.find((row) => row.label === "Standard")).toBeUndefined();
+    expect(model.copyItems.find((item) => item.key === "copy-size")).toBeUndefined();
+    expect(model.copyItems.find((item) => item.key === "copy-summary")).toBeUndefined();
     expect(model.ratio).toBe("1:1");
     expect(record.naturalSource).toBe("viewBox");
   });
@@ -166,13 +173,14 @@ describe("provenance (P1-10)", () => {
       file: { w: 1200, h: 675 },
     });
     const { model, record } = buildModel(state);
-    expect(model.naturalLine).toContain("1200 × 675");
-    expect(model.naturalNote).toBe("served at 1.5x");
+    const original = model.facts.find((row) => row.label === "Original");
+    expect(original?.value).toContain("1200 × 675");
+    expect(original?.note).toBe("served at 1.5x");
     expect(record.density).toBe(1.5);
     expect(record.estimate).toBe(false);
   });
 
-  it("marks an image-set() background as a best guess", () => {
+  it("marks an image-set() background as an estimate", () => {
     const state = lock({
       kind: "background",
       facts: facts({ kind: "background", natural: { w: 800, h: 450 }, fit: "cover" }),
@@ -181,7 +189,8 @@ describe("provenance (P1-10)", () => {
       file: { w: 1600, h: 900 },
     });
     const { model, record } = buildModel(state);
-    expect(model.naturalNote).toContain("best guess");
+    const original = model.facts.find((row) => row.label === "Original");
+    expect(original?.note).toContain("image-set() estimate");
     expect(record.estimate).toBe(true);
     expect(record.density).toBe(2);
   });
@@ -191,7 +200,8 @@ describe("provenance (P1-10)", () => {
       kind: "video",
       facts: facts({ kind: "video", natural: { w: 1280, h: 720 }, naturalSource: "stream" }),
     });
-    expect(buildModel(state).model.naturalNote).toBe("Current stream");
+    const original = buildModel(state).model.facts.find((row) => row.label === "Original");
+    expect(original?.note).toBe("Current stream");
   });
 
   it("says Measuring while an image button probe is pending", () => {
@@ -200,7 +210,8 @@ describe("provenance (P1-10)", () => {
       probe: { url: "https://cdn.test/button.png", origin: "input", res: null },
       probeState: "pending",
     });
-    expect(buildModel(state).model.naturalLine).toBe("Measuring file size…");
+    const original = buildModel(state).model.facts.find((row) => row.label === "Original");
+    expect(original?.value).toBe("Measuring file size…");
   });
 });
 
@@ -416,7 +427,7 @@ describe("card refresh focus (P1-14)", () => {
     );
     summary?.focus();
 
-    card.setModel({ ...model, naturalNote: "served at 2x" });
+    card.setModel({ ...model, duplicatesLine: "Same image appears 2 times on this page" });
     expect(document.activeElement?.textContent).toBe("Summary");
     expect(document.activeElement).not.toBe(summary);
     card.destroy();

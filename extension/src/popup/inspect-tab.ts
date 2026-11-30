@@ -1,7 +1,6 @@
-// Inspect tab (spec §4.2): a primary "Pick media on this page" button with the live shortcut, a
-// launch-failure notice shown once for the matching tab, and the last inspected card (or an empty
-// state) rebuilt from the stored InspectRecord of this browsing context (normal or private).
-// Everything is recomputed from numbers and enums; no page-derived strings.
+// Inspect tab: primary "Pick media on this page" button with live shortcut, a 3-step usage
+// guide when empty, a launch-failure notice shown once for the matching tab, and the structured
+// last-inspected card rebuilt from InspectRecord in the user's chosen language.
 
 import { analyzeMeasured, analyzeRational, decimalToFrac } from "../shared/analyze";
 import { fitText } from "../shared/fit";
@@ -10,47 +9,53 @@ import {
   copyRatio,
   copySize,
   copySummary,
+  matchText,
   naturalLine as formatNaturalLine,
   renderedText,
   sourceNote,
   viewBoxLine,
 } from "../shared/format";
+import { failureNoticeText, getMessages } from "../shared/i18n";
 import { launch } from "../shared/launch";
-import { buildLinks } from "../shared/links";
+import { buildLinks, type LinkSpec } from "../shared/links";
 import { isMatchingNotice } from "../shared/notice";
-import { activeTab, commandShortcut, isPrivateContext, sessionStore } from "../shared/platform";
+import {
+  activeTab,
+  commandShortcut,
+  hasChrome,
+  isPrivateContext,
+  sendMessage,
+  sessionStore,
+} from "../shared/platform";
 import {
   noticeKeyForTab,
   scopedKey,
   STORAGE_KEYS,
+  type FitState,
+  type HandoffDimensions,
+  type HandoffFromPopupMessage,
   type InspectRecord,
+  type LastInspectedMeta,
   type LaunchFailReason,
-  type MediaKind,
+  type Locale,
   type RatioAnalysis,
 } from "../shared/types";
 import { transferableSize } from "./calc-state";
 import { button, clear, copyText, el } from "./dom";
 
-const KIND_LABELS: Record<MediaKind, string> = {
-  image: "Image",
-  video: "Video",
-  canvas: "Canvas",
-  svg: "SVG",
-  background: "Background",
-};
-
-/** User-facing text for each launch failure. */
+/** English fallback map kept exported for compatibility with existing tests. */
 export const FAILURE_NOTICES: Record<LaunchFailReason, string> = {
-  restricted: "This page can't be inspected. Open a regular web page and try again.",
-  "no-tab": "There is no active tab to inspect.",
-  error: "The inspector couldn't start on this page. Reload the page and try again.",
+  restricted: failureNoticeText("restricted", "en"),
+  "no-tab": failureNoticeText("no-tab", "en"),
+  error: failureNoticeText("error", "en"),
 };
 
 export interface InspectTabDeps {
   onUseInCalculator(record: InspectRecord): void;
+  onOpenAction?(spec: LinkSpec): Promise<void>;
 }
 
-function analysisFor(record: InspectRecord): RatioAnalysis {
+function analysisFor(record: InspectRecord, locale: Locale): RatioAnalysis {
   if (
     record.naturalSource === "viewBox" &&
     record.naturalWText !== undefined &&
@@ -63,7 +68,7 @@ function analysisFor(record: InspectRecord): RatioAnalysis {
     }
   }
   if (record.naturalW !== null && record.naturalH !== null) {
-    return analyzeMeasured(record.naturalW, record.naturalH, record.naturalSource);
+    return analyzeMeasured(record.naturalW, record.naturalH, record.naturalSource, locale);
   }
   return {
     ratio: null,
@@ -82,37 +87,82 @@ function rasterSize(record: InspectRecord): { w: number; h: number } | null {
   return { w: record.naturalW, h: record.naturalH };
 }
 
-function naturalMessage(record: InspectRecord): string | null {
+function naturalMessage(record: InspectRecord, locale: Locale): string | null {
+  const m = getMessages(locale);
   switch (record.kind) {
     case "image":
-      return "Image not loaded";
+      return m.imageNotLoaded;
     case "video":
-      return "Video size not available yet";
+      return m.videoSizeUnavailable;
     case "background":
-      return "Natural size unavailable";
+      return m.naturalSizeUnavailable;
     default:
       return null;
   }
 }
 
-function copyRow(record: InspectRecord, analysis: RatioAnalysis): HTMLElement | null {
+function fitPrefix(state: FitState): string {
+  if (state === "stretched") return "\u26A0 ";
+  if (state === "exact" || state === "unscaled") return "\u2713 ";
+  return "";
+}
+
+function defaultOpenAction(spec: LinkSpec, expectedTs?: number): Promise<void> {
+  if (!hasChrome()) {
+    window.open(spec.href, "_blank", "noopener,noreferrer");
+    return Promise.resolve();
+  }
+  const msg: HandoffFromPopupMessage = {
+    type: "arc:handoff-from-popup",
+    path: spec.path,
+    intent: spec.intent,
+    wantsImage: spec.carriesImage,
+    ...(expectedTs !== undefined ? { expectedTs } : {}),
+    ...(spec.preset ? { preset: spec.preset } : {}),
+    ...(spec.dimensions ? { dimensions: spec.dimensions } : {}),
+  };
+  return sendMessage(msg)
+    .then(() => {
+      window.close();
+    })
+    .catch(() => {
+      window.open(spec.href, "_blank", "noopener,noreferrer");
+    });
+}
+
+function copySection(
+  record: InspectRecord,
+  analysis: RatioAnalysis,
+  locale: Locale,
+): HTMLElement | null {
+  const m = getMessages(locale);
+  const feedback = { copied: m.copied, copyFailed: m.copyFailed };
   const row = el("div", { className: "row" });
   const raster = rasterSize(record);
+
   if (raster) {
-    const label = copySize(raster.w, raster.h);
+    const raw = copySize(raster.w, raster.h);
+    const label = m.copySizeLabel(raw);
     const node = button(label, "btn-copy");
-    node.addEventListener("click", () => void copyText(label, node, label));
+    node.title = raw;
+    node.addEventListener("click", () => void copyText(raw, node, label, feedback));
     row.appendChild(node);
   }
   if (analysis.ratio !== null) {
-    const label = copyRatio(analysis.ratio);
+    const raw = copyRatio(analysis.ratio);
+    const label = m.copyRatioLabel(raw);
     const node = button(label, "btn-copy");
-    node.addEventListener("click", () => void copyText(label, node, label));
+    node.title = raw;
+    node.addEventListener("click", () => void copyText(raw, node, label, feedback));
     row.appendChild(node);
 
-    const cssNode = button("CSS", "btn-copy");
     const cssText = copyCss(analysis.ratio);
-    cssNode.addEventListener("click", () => void copyText(cssText, cssNode, "CSS"));
+    const cssNode = button(m.copyCssLabel, "btn-copy");
+    cssNode.title = cssText;
+    cssNode.addEventListener(
+      "click",
+      () => void copyText(cssText, cssNode, m.copyCssLabel, feedback),
+    );
     row.appendChild(cssNode);
   }
   if (
@@ -128,140 +178,236 @@ function copyRow(record: InspectRecord, analysis: RatioAnalysis): HTMLElement | 
       decimal: analysis.decimal,
       megapixels: analysis.megapixels,
     });
-    const node = button("Summary", "btn-copy");
-    node.addEventListener("click", () => void copyText(summaryText, node, "Summary"));
+    const node = button(m.copySummaryLabel, "btn-copy");
+    node.title = summaryText;
+    node.addEventListener(
+      "click",
+      () => void copyText(summaryText, node, m.copySummaryLabel, feedback),
+    );
     row.appendChild(node);
   }
-  return row.childElementCount > 0 ? row : null;
+  if (row.childElementCount === 0) return null;
+
+  const wrap = el("div", { className: "section-block" });
+  wrap.append(el("p", { className: "section-title", text: m.labelCopy }), row);
+  return wrap;
 }
 
-/** Builds the card for a stored record. Exported for tests. */
-export function renderCard(record: InspectRecord, deps: InspectTabDeps): HTMLElement {
-  const analysis = analysisFor(record);
+/** Builds the localized structured card for a stored record. Exported for tests. */
+export function renderCard(
+  record: InspectRecord,
+  deps: InspectTabDeps,
+  locale: Locale = "en",
+  canCarryImage: boolean = false,
+): HTMLElement {
+  const m = getMessages(locale);
+  const analysis = analysisFor(record, locale);
   const card = el("div", { className: "card" });
 
-  card.appendChild(el("span", { className: "chip", text: KIND_LABELS[record.kind] }));
+  card.appendChild(el("span", { className: "chip", text: m.kinds[record.kind] }));
 
-  if (analysis.ratio !== null) {
-    card.appendChild(el("p", { className: "ratio-big mono", text: analysis.ratio }));
+  if (analysis.ratio !== null || analysis.decimal !== null || analysis.orientation !== null) {
+    const hero = el("div", { className: "hero" });
+    if (analysis.ratio !== null) {
+      hero.appendChild(el("p", { className: "ratio-big mono", text: analysis.ratio }));
+    }
+    const localizedOrient = analysis.orientation ? m.orientations[analysis.orientation] : null;
+    const parts = [analysis.decimal, localizedOrient].filter((v): v is string => v !== null);
+    if (parts.length > 0) {
+      hero.appendChild(el("p", { className: "hero-sub mono", text: parts.join(" · ") }));
+    }
+    card.appendChild(hero);
   }
-  if (analysis.decimal !== null || analysis.orientation !== null) {
-    const parts = [analysis.decimal, analysis.orientation].filter((v): v is string => v !== null);
-    card.appendChild(el("p", { className: "line mono", text: parts.join(" · ") }));
-  }
+
+  const facts = el("div", { className: "facts" });
+  const addFact = (label: string, value: string, note?: string | null, mono?: boolean): void => {
+    const row = el("div", { className: "fact-row" });
+    row.appendChild(el("span", { className: "fact-label", text: label }));
+    const valWrap = el("div", { className: "fact-val-wrap" });
+    valWrap.appendChild(
+      el("span", { className: mono ? "fact-val mono" : "fact-val", text: value }),
+    );
+    if (note) valWrap.appendChild(el("span", { className: "fact-note", text: note }));
+    row.appendChild(valWrap);
+    facts.appendChild(row);
+  };
 
   if (record.naturalW !== null && record.naturalH !== null) {
     const text =
       record.naturalSource === "viewBox"
         ? record.naturalWText && record.naturalHText
-          ? `${record.naturalWText} × ${record.naturalHText} viewBox units`
-          : viewBoxLine(record.naturalW, record.naturalH)
+          ? `${record.naturalWText} × ${record.naturalHText} ${m.viewBoxUnits}`
+          : viewBoxLine(record.naturalW, record.naturalH, locale)
         : formatNaturalLine(record.naturalW, record.naturalH, analysis.megapixels);
-    card.appendChild(el("p", { className: "line mono", text }));
-    const note = sourceNote(record);
-    if (note !== null) card.appendChild(el("p", { className: "line muted", text: note }));
+    addFact(m.labelOriginal, text, sourceNote(record, locale), true);
   } else {
-    const message = naturalMessage(record);
-    if (message !== null) card.appendChild(el("p", { className: "line muted", text: message }));
+    const message = naturalMessage(record, locale);
+    if (message !== null) addFact(m.labelOriginal, message);
   }
 
-  card.appendChild(
-    el("p", {
-      className: "line muted",
-      text: renderedText(record.renderedW, record.renderedH, record.dpr),
-    }),
+  addFact(
+    m.labelRendered,
+    renderedText(record.renderedW, record.renderedH, record.dpr, locale),
+    null,
+    true,
   );
 
-  if (analysis.match !== null) {
-    const matchText =
-      analysis.match.kind === "exact"
-        ? `Exact ${analysis.match.label}`
-        : `Near ${analysis.match.label} · ${analysis.match.adjustment}`;
-    card.appendChild(el("p", { className: "line", text: matchText }));
+  const matched = analysis.match ? matchText(analysis.match, locale) : null;
+  if (matched !== null || analysis.hint !== null) {
+    addFact(m.labelStandard, matched ?? analysis.hint ?? "", matched ? analysis.hint : null);
   }
-
-  if (analysis.hint !== null) {
-    card.appendChild(el("p", { className: "line muted", text: analysis.hint }));
-  }
+  card.appendChild(facts);
 
   const fit = el("p", {
-    className: "line fit",
-    text: fitText({
-      state: record.fitState,
-      kind: record.kind,
-      fit: record.fit,
-      stretchPct: record.stretchPct,
-      visiblePct: record.visiblePct,
-      direction: record.direction,
-    }),
+    className: "fit",
+    text: `${fitPrefix(record.fitState)}${fitText(
+      {
+        state: record.fitState,
+        kind: record.kind,
+        fit: record.fit,
+        stretchPct: record.stretchPct,
+        visiblePct: record.visiblePct,
+        direction: record.direction,
+      },
+      locale,
+    )}`,
   });
   fit.setAttribute("data-destructive", record.fitState === "stretched" ? "true" : "false");
+  fit.setAttribute("data-state", record.fitState);
   card.appendChild(fit);
 
-  const copies = copyRow(record, analysis);
+  const copies = copySection(record, analysis, locale);
   if (copies) card.appendChild(copies);
 
-  // Offered only when both dimensions can actually be used by the calculator.
   if (transferableSize(record) !== null) {
-    const useButton = button("Use in calculator", "btn-outline");
+    const useButton = button(m.useInCalculator, "btn-outline");
     useButton.addEventListener("click", () => deps.onUseInCalculator(record));
     card.appendChild(useButton);
   }
+
+  const raster = rasterSize(record);
+  const dims: HandoffDimensions | null = raster
+    ? { width: String(raster.w), height: String(raster.h) }
+    : null;
+  const openAction = deps.onOpenAction ?? ((spec: LinkSpec) => defaultOpenAction(spec, record.ts));
 
   const links = buildLinks({
     kind: record.kind,
     match: analysis.match,
     ratio: analysis.ratio,
     surface: "popup",
+    locale,
+    canCarryImage,
+    dimensions: dims,
   });
   if (links.length > 0) {
+    const webWrap = el("div", { className: "section-block" });
+    webWrap.appendChild(
+      el("p", {
+        className: "section-title",
+        text: links.some((item) => item.carriesImage) ? m.labelWebWithImage : m.labelWebTools,
+      }),
+    );
     const list = el("div", { className: "links" });
     for (const spec of links) {
-      const anchor = el("a", { text: spec.label });
-      anchor.href = spec.href;
-      anchor.target = spec.target;
-      anchor.rel = spec.rel;
-      list.appendChild(anchor);
+      const cls = spec.primary ? "action-btn action-btn-primary" : "action-btn";
+      if (spec.carriesImage || spec.carriesDims) {
+        const btn = el("button", { className: cls });
+        btn.type = "button";
+        const labelSpan = el("span", { text: spec.label });
+        btn.append(labelSpan, el("span", { className: "arrow", text: "\u2197" }));
+        btn.addEventListener("click", () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
+          labelSpan.textContent = m.actionOpening;
+          void openAction(spec).finally(() => {
+            btn.disabled = false;
+            labelSpan.textContent = spec.label;
+          });
+        });
+        list.appendChild(btn);
+      } else {
+        const anchor = el("a", { className: cls });
+        anchor.href = spec.href;
+        anchor.target = spec.target;
+        anchor.rel = spec.rel;
+        anchor.append(
+          el("span", { text: spec.label }),
+          el("span", { className: "arrow", text: "\u2197" }),
+        );
+        list.appendChild(anchor);
+      }
     }
-    card.appendChild(list);
+    webWrap.appendChild(list);
+    card.appendChild(webWrap);
   }
 
   return card;
 }
 
-function emptyState(): HTMLElement {
-  return el("p", {
-    className: "line muted",
-    text: "Nothing checked yet. Pick an image or video, or right-click one and choose Check aspect ratio.",
-  });
+function emptyState(locale: Locale): HTMLElement {
+  const m = getMessages(locale);
+  const guide = el("div", { className: "guide-card" });
+  guide.appendChild(el("p", { className: "guide-title", text: m.howToTitle }));
+  const list = el("ol", { className: "guide-list" });
+  for (const step of [m.howToStep1, m.howToStep2, m.howToStep3]) {
+    list.appendChild(el("li", { text: step }));
+  }
+  guide.appendChild(list);
+  return guide;
 }
 
 export interface InspectTab {
   element: HTMLElement;
   refresh(): Promise<void>;
+  setLocale(locale: Locale): void;
 }
 
 /** Builds the Inspect tab panel. */
-export function createInspectTab(deps: InspectTabDeps): InspectTab {
+export function createInspectTab(deps: InspectTabDeps, initialLocale: Locale = "en"): InspectTab {
+  let locale: Locale = initialLocale;
+  let lastRecord: InspectRecord | undefined;
+  let canCarryFromActiveTab = false;
+  let lastNoticeReason: LaunchFailReason | null = null;
+
   const element = el("section", { className: "panel" });
   element.id = "panel-inspect";
   element.setAttribute("role", "tabpanel");
-  element.setAttribute("aria-label", "Inspect");
+  element.setAttribute("aria-label", getMessages(locale).tabInspect);
 
   const pick = el("button", { className: "btn-brand" });
   pick.type = "button";
-  pick.appendChild(el("span", { text: "Pick media on this page" }));
+  const pickLabel = el("span", { text: getMessages(locale).pickButton });
   const shortcut = el("span", { className: "shortcut mono" });
-  pick.appendChild(shortcut);
+  pick.append(pickLabel, shortcut);
 
   const noticeHost = el("div");
   const body = el("div", { className: "panel" });
 
   element.append(pick, noticeHost, body);
 
-  const showNotice = (text: string): void => {
+  const renderNotice = (): void => {
     clear(noticeHost);
-    noticeHost.appendChild(el("p", { className: "notice", text }));
+    if (lastNoticeReason !== null) {
+      noticeHost.appendChild(
+        el("p", { className: "notice", text: failureNoticeText(lastNoticeReason, locale) }),
+      );
+    }
+  };
+
+  const renderBody = (): void => {
+    body.replaceChildren(
+      lastRecord ? renderCard(lastRecord, deps, locale, canCarryFromActiveTab) : emptyState(locale),
+    );
+  };
+
+  const setLocale = (next: Locale): void => {
+    locale = next;
+    const m = getMessages(locale);
+    element.setAttribute("aria-label", m.tabInspect);
+    pickLabel.textContent = m.pickButton;
+    renderNotice();
+    renderBody();
   };
 
   pick.addEventListener("click", () => {
@@ -270,14 +416,15 @@ export function createInspectTab(deps: InspectTabDeps): InspectTab {
       try {
         const tab = await activeTab();
         const result = await launch(tab?.id, 0, { mode: "pick" });
-        // Close only after the inspector acknowledged a successful start.
         if (result.ok) {
           window.close();
         } else {
-          showNotice(FAILURE_NOTICES[result.reason]);
+          lastNoticeReason = result.reason;
+          renderNotice();
         }
       } catch {
-        showNotice(FAILURE_NOTICES.error);
+        lastNoticeReason = "error";
+        renderNotice();
       } finally {
         pick.disabled = false;
       }
@@ -289,15 +436,18 @@ export function createInspectTab(deps: InspectTabDeps): InspectTab {
   const refresh = async (): Promise<void> => {
     const seq = ++refreshSeq;
     const privateContext = isPrivateContext();
-    const [binding, tab, record] = await Promise.all([
+    const [binding, tab, record, meta] = await Promise.all([
       commandShortcut("pick-media").catch(() => null),
       activeTab().catch(() => undefined),
       sessionStore
         .get<InspectRecord>(scopedKey(STORAGE_KEYS.lastInspected, privateContext))
         .catch(() => undefined),
+      sessionStore
+        .get<LastInspectedMeta>(scopedKey(STORAGE_KEYS.lastInspectedMeta, privateContext))
+        .catch(() => undefined),
     ]);
 
-    let noticeText: string | null = null;
+    let noticeReason: LaunchFailReason | null = null;
     if (tab?.id !== undefined) {
       const tabNoticeKey = noticeKeyForTab(tab.id, privateContext);
       const notice = await sessionStore.get<unknown>(tabNoticeKey).catch(() => undefined);
@@ -305,8 +455,7 @@ export function createInspectTab(deps: InspectTabDeps): InspectTab {
         const now = Date.now();
         const expires = (notice as { expires?: unknown } | null)?.expires;
         if (isMatchingNotice(notice, tab.id, now)) {
-          const reason = (notice as { reason: LaunchFailReason }).reason;
-          noticeText = FAILURE_NOTICES[reason];
+          noticeReason = (notice as { reason: LaunchFailReason }).reason;
           if (seq === refreshSeq) {
             await sessionStore.remove(tabNoticeKey).catch(() => undefined);
           }
@@ -316,17 +465,17 @@ export function createInspectTab(deps: InspectTabDeps): InspectTab {
       }
     }
 
-    // Discard stale completions before mutating any DOM so rapid tab switches never duplicate.
     if (seq !== refreshSeq) return;
 
     shortcut.textContent = binding ?? "";
-    if (noticeText !== null) {
-      showNotice(noticeText);
-    } else {
-      clear(noticeHost);
-    }
-    body.replaceChildren(record ? renderCard(record, deps) : emptyState());
+    lastNoticeReason = noticeReason;
+    lastRecord = record;
+    canCarryFromActiveTab = Boolean(
+      record && tab?.id !== undefined && meta && meta.tabId === tab.id && meta.ts === record.ts,
+    );
+    renderNotice();
+    renderBody();
   };
 
-  return { element, refresh };
+  return { element, refresh, setLocale };
 }

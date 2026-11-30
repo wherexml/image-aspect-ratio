@@ -112,7 +112,7 @@ describe("sanitised persistence (P1-1)", () => {
     );
     chip?.click();
     type(input(tab.element, "new"), "1200");
-    expect(tab.element.textContent).toContain("Height 628 px (exact 628.272251…)");
+    expect(tab.element.textContent).toContain("Height: 628 px (exact 628.272251…)");
   });
 });
 

@@ -18,6 +18,7 @@ interface Manifest {
   action: { default_popup: string; default_icon: Record<string, string> };
   background: { service_worker: string };
   permissions: string[];
+  host_permissions: string[];
 }
 
 interface Rect {
@@ -44,7 +45,6 @@ const manifestKeys = Object.keys(JSON.parse(manifestText) as object);
 
 const FORBIDDEN_KEYS = [
   "content_scripts",
-  "host_permissions",
   "optional_host_permissions",
   "optional_permissions",
   "web_accessible_resources",
@@ -191,13 +191,14 @@ describe("manifest", () => {
     expect(manifest.minimum_chrome_version).toBe("116");
   });
 
-  it("requests exactly the four permissions", () => {
+  it("requests exactly the four permissions and first-party host permission only", () => {
     expect([...manifest.permissions].sort()).toEqual([
       "activeTab",
       "contextMenus",
       "scripting",
       "storage",
     ]);
+    expect(manifest.host_permissions).toEqual(["https://imageaspectratio.com/*"]);
   });
 
   it("has no forbidden keys", () => {

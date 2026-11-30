@@ -42,10 +42,15 @@ declare namespace chrome {
     const id: string;
     const lastError: LastError | undefined;
     const onInstalled: events.Event<(details: InstalledDetails) => void>;
+    const onStartup: events.Event<() => void>;
     const onMessage: events.Event<MessageListener>;
 
     function sendMessage(message: unknown): Promise<unknown>;
     function getURL(path: string): string;
+  }
+
+  namespace i18n {
+    function getUILanguage(): string;
   }
 
   namespace tabs {
@@ -54,6 +59,8 @@ declare namespace chrome {
       windowId: number;
       active: boolean;
       incognito: boolean;
+      url?: string;
+      status?: string;
     }
 
     interface QueryInfo {
@@ -62,7 +69,26 @@ declare namespace chrome {
       lastFocusedWindow?: boolean;
     }
 
+    interface CreateProperties {
+      url?: string;
+      windowId?: number;
+      active?: boolean;
+    }
+
+    interface TabChangeInfo {
+      status?: string;
+      url?: string;
+    }
+
     function query(queryInfo: QueryInfo): Promise<Tab[]>;
+    function create(createProperties: CreateProperties): Promise<Tab>;
+    function captureVisibleTab(
+      windowId?: number,
+      options?: { format?: "jpeg" | "png"; quality?: number },
+    ): Promise<string>;
+    function sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    const onUpdated: events.Event<(tabId: number, changeInfo: TabChangeInfo, tab: Tab) => void>;
+    const onRemoved: events.Event<(tabId: number) => void>;
   }
 
   namespace contextMenus {
@@ -148,8 +174,16 @@ declare namespace chrome {
       remove(keys: string | string[]): Promise<void>;
     }
 
+    interface StorageChange {
+      oldValue?: unknown;
+      newValue?: unknown;
+    }
+
     const local: StorageArea;
     const session: StorageArea;
+    const onChanged: events.Event<
+      (changes: Record<string, StorageChange>, areaName: string) => void
+    >;
   }
 
   namespace extension {

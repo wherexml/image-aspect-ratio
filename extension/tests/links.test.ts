@@ -64,15 +64,23 @@ describe("link construction", () => {
 
 describe("contextual link choice", () => {
   it("leads with a crop link for a near crop match", () => {
-    const links = buildLinks({ kind: "image", match: nearCrop, ratio: "541:675", surface: "card" });
-    expect(links[0]?.label).toBe("Crop to 4:5 on the web");
+    const links = buildLinks({
+      kind: "image",
+      match: nearCrop,
+      ratio: "541:675",
+      surface: "card",
+      canCarryImage: true,
+    });
+    expect(links[0]?.label).toBe("Crop to 4:5 (with image)");
+    expect(links[0]?.carriesImage).toBe(true);
+    expect(links[0]?.preset).toEqual({ targetRatio: "4:5", framing: "fill" });
     expect(new URL(links[0]!.href).pathname).toBe("/change-image-aspect-ratio");
     expect(new URL(links[0]!.href).searchParams.get("utm_campaign")).toBe("card_change_ratio");
   });
 
   it("leads with a pad link for a near pad match", () => {
     const links = buildLinks({ kind: "image", match: nearPad, ratio: "541:675", surface: "card" });
-    expect(links[0]?.label).toBe("Pad to 4:5 on the web");
+    expect(links[0]?.label).toBe("Pad to 4:5 on web");
     expect(new URL(links[0]!.href).pathname).toBe("/add-padding-to-image");
   });
 
@@ -80,15 +88,18 @@ describe("contextual link choice", () => {
     const links = buildLinks({ kind: "video", match: null, ratio: "9:16", surface: "card" });
     const labels = links.map((spec) => spec.label);
     expect(labels).toEqual([
-      "Check social safe zones",
+      "Check 9:16 safe zones on web",
       "Video aspect ratio guide",
       "Open full calculator",
     ]);
   });
 
-  it("only offers the calculator for a square image", () => {
+  it("offers ratio changer and calculator (without make-square) for a 1:1 image", () => {
     const links = buildLinks({ kind: "image", match: null, ratio: "1:1", surface: "popup" });
-    expect(links.map((spec) => spec.label)).toEqual(["Open full calculator"]);
+    expect(links.map((spec) => spec.label)).toEqual([
+      "Change aspect ratio on web",
+      "Open full calculator",
+    ]);
   });
 
   it("never returns more than three links", () => {

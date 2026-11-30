@@ -43,6 +43,7 @@ describe("context menus (P0-1)", () => {
   it("creates both entries with the callback-only removeAll of Chrome 116–122", async () => {
     await loadWorker();
     stub.events.installed.fire({ reason: "install" });
+    await flush();
 
     expect(stub.chrome.contextMenus.removeAll).toHaveBeenCalledWith(expect.any(Function));
     const ids = stub.chrome.contextMenus.create.mock.calls.map(([properties]) => properties.id);
@@ -59,9 +60,23 @@ describe("context menus (P0-1)", () => {
     });
     await loadWorker();
     stub.events.installed.fire({ reason: "update" });
+    await flush();
 
     expect(stub.chrome.contextMenus.create).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("No menus"));
+  });
+
+  it("updates context menu labels when language preference changes", async () => {
+    await loadWorker();
+    const sender = { id: "arc-test" };
+    stub.events.message.fire({ type: "arc:lang-changed", pref: "zh-CN" }, sender, () => undefined);
+    await flush();
+
+    const titles = stub.chrome.contextMenus.create.mock.calls.map(
+      ([properties]) => (properties as { id: string; title?: string }).title,
+    );
+    expect(titles).toContain("检查图片/视频宽高比");
+    expect(titles).toContain("选择页面图片/视频检查宽高比");
   });
 });
 

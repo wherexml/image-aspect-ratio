@@ -4,51 +4,30 @@
 // fitText() rebuilds the card line from a structured diagnosis so the in-page card and the popup
 // (reconstructing from a stored InspectRecord) produce identical wording.
 
-import type { FitDiagnosis, FitDirection, FitMode, FitState, MediaFacts, MediaKind } from "./types";
-
-/** One-decimal percentage, e.g. 33.3. */
-function pct1(value: number): string {
-  return value.toFixed(1);
-}
-
-function property(kind: MediaKind): string {
-  return kind === "background" ? "background-size" : "object-fit";
-}
+import { formatFitDiagnosis } from "./i18n";
+import type {
+  FitDiagnosis,
+  FitDirection,
+  FitMode,
+  FitState,
+  Locale,
+  MediaFacts,
+  MediaKind,
+} from "./types";
 
 /** Builds the card line from a structured diagnosis. Pure; no page-derived strings. */
-export function fitText(input: {
-  state: FitState;
-  kind: MediaKind;
-  fit: FitMode | "custom";
-  stretchPct: number | null;
-  visiblePct: number | null;
-  direction: FitDirection | null;
-}): string {
-  const { state, kind, fit, stretchPct, visiblePct, direction } = input;
-  switch (state) {
-    case "unknown":
-      return fit === "custom" ? "Custom background size" : "Display fit can't be measured";
-    case "exact":
-      return fit === "fill" && stretchPct !== null ? "Exact fit (within 2%)" : "Exact fit";
-    case "stretched": {
-      const pct = stretchPct === null ? "0.0" : pct1(stretchPct);
-      const way = direction === "taller" ? "taller" : "wider";
-      return `Stretched ${pct}% ${way} than its natural shape`;
-    }
-    case "cropped": {
-      if (visiblePct === null) return "Shown at natural size, cropped by its box";
-      const trim = direction === "top-bottom" ? "top and bottom trimmed" : "sides trimmed";
-      return `Cropped by ${property(kind)}: cover · ${pct1(visiblePct)}% visible · ${trim}`;
-    }
-    case "letterboxed": {
-      const bars = direction === "left-right" ? "bars left and right" : "bars top and bottom";
-      return `Letterboxed by ${property(kind)}: contain · ${bars}`;
-    }
-    case "unscaled":
-      return "Shown at natural size, not scaled";
-    default:
-      return "Display fit can't be measured";
-  }
+export function fitText(
+  input: {
+    state: FitState;
+    kind: MediaKind;
+    fit: FitMode | "custom";
+    stretchPct: number | null;
+    visiblePct: number | null;
+    direction: FitDirection | null;
+  },
+  locale: Locale = "en",
+): string {
+  return formatFitDiagnosis(input, locale);
 }
 
 function diagnose(

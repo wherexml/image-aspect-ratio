@@ -32,10 +32,10 @@ const STATIC_FILES = [
 const ICON_SOURCE_DIR = join(EXTENSION_DIR, "assets", "icons");
 
 const EXPECTED_PERMISSIONS = ["activeTab", "contextMenus", "scripting", "storage"];
+const EXPECTED_HOST_PERMISSIONS = ["https://imageaspectratio.com/*"];
 
 const FORBIDDEN_MANIFEST_KEYS = [
   "content_scripts",
-  "host_permissions",
   "optional_host_permissions",
   "optional_permissions",
   "web_accessible_resources",
@@ -139,6 +139,10 @@ function verifyOutput(outDir) {
   const permissions = [...(manifest.permissions ?? [])].sort();
   if (JSON.stringify(permissions) !== JSON.stringify(EXPECTED_PERMISSIONS)) {
     violations.push(`manifest permissions are ${JSON.stringify(manifest.permissions)}`);
+  }
+  const hostPermissions = [...(manifest.host_permissions ?? [])].sort();
+  if (JSON.stringify(hostPermissions) !== JSON.stringify(EXPECTED_HOST_PERMISSIONS)) {
+    violations.push(`manifest host_permissions are ${JSON.stringify(manifest.host_permissions)}`);
   }
   for (const key of FORBIDDEN_MANIFEST_KEYS) {
     if (key in manifest) {

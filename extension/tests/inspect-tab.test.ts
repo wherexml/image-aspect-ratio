@@ -111,9 +111,7 @@ describe("launch notices (P1-3, P1-4)", () => {
     resolvers[0]?.({});
     await first;
 
-    const empties = [...tab.element.querySelectorAll("p")].filter((p) =>
-      p.textContent?.includes("Nothing checked yet"),
-    );
+    const empties = [...tab.element.querySelectorAll(".guide-card")];
     expect(empties).toHaveLength(1);
   });
 

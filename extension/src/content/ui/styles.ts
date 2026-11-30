@@ -71,22 +71,24 @@ export const CONTENT_CSS = `
 .arc-hud {
   position: fixed;
   pointer-events: none;
-  max-width: 320px;
-  padding: 6px 9px;
+  max-width: 360px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--arc-fg);
   color: var(--arc-bg);
   font-size: 12px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
 }
 
 /* Dialog card. */
 .arc-card {
   position: fixed;
-  width: 320px;
+  width: 336px;
   max-width: calc(100vw - 16px);
-  max-height: min(480px, 100vh - 16px);
+  max-height: min(540px, 100vh - 16px);
   overflow-y: auto;
   pointer-events: auto;
   box-sizing: border-box;
@@ -108,6 +110,12 @@ export const CONTENT_CSS = `
   gap: 8px;
 }
 
+.arc-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .arc-chip {
   display: inline-flex;
   align-items: center;
@@ -118,19 +126,74 @@ export const CONTENT_CSS = `
   color: var(--arc-fg);
   font-size: 11px;
   font-weight: 600;
-  text-transform: capitalize;
+}
+
+.arc-hero {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 
 .arc-ratio {
   margin: 0;
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 700;
   line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.arc-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--arc-muted-fg);
+}
+
+.arc-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--arc-muted);
+}
+
+.arc-fact-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.arc-fact-label {
+  color: var(--arc-muted-fg);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.arc-fact-val-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.arc-fact-val {
+  color: var(--arc-fg);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.arc-fact-note {
+  font-size: 11px;
+  color: var(--arc-muted-fg);
+  overflow-wrap: anywhere;
 }
 
 .arc-line {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--arc-fg);
 }
 
@@ -140,12 +203,39 @@ export const CONTENT_CSS = `
 
 .arc-fit {
   margin: 0;
-  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--arc-border);
+  background: var(--arc-card);
+  color: var(--arc-fg);
+}
+
+.arc-fit[data-state="cropped"],
+.arc-fit[data-state="letterboxed"] {
+  border-color: color-mix(in srgb, var(--arc-brand) 40%, var(--arc-border));
+  background: color-mix(in srgb, var(--arc-brand) 10%, var(--arc-card));
 }
 
 .arc-fit[data-destructive="true"] {
+  border-color: color-mix(in srgb, var(--arc-destructive) 45%, var(--arc-border));
+  background: color-mix(in srgb, var(--arc-destructive) 12%, var(--arc-card));
   color: var(--arc-destructive);
   font-weight: 600;
+}
+
+.arc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.arc-section-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--arc-muted-fg);
 }
 
 .arc-row {
@@ -160,14 +250,18 @@ button {
 }
 
 .arc-copy {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: none;
-  background: var(--arc-fg);
-  color: var(--arc-bg);
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--arc-border);
+  background: var(--arc-muted);
+  color: var(--arc-fg);
   font-size: 12px;
   font-weight: 600;
+}
+
+.arc-copy:hover {
+  border-color: var(--arc-brand);
 }
 
 .arc-outline {
@@ -196,13 +290,51 @@ button {
 .arc-links {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
-.arc-links a {
-  color: var(--arc-brand);
-  text-decoration: underline;
+.arc-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 11px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--arc-input);
+  background: transparent;
+  color: var(--arc-fg);
   font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+}
+
+.arc-action:hover {
+  border-color: var(--arc-brand);
+}
+
+.arc-action:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.arc-action-primary {
+  border-color: transparent;
+  background: var(--arc-brand);
+  color: var(--arc-on-brand);
+}
+
+.arc-action-primary:hover {
+  opacity: 0.94;
+}
+
+.arc-arrow {
+  flex: 0 0 auto;
+  font-size: 12px;
+  opacity: 0.85;
 }
 
 :host *:focus-visible,

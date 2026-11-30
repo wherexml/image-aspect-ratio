@@ -36,17 +36,15 @@ describe("copy strings", () => {
 
 describe("renderedText", () => {
   it("shows CSS pixels only at DPR 1", () => {
-    expect(renderedText(640, 360, 1)).toBe("Rendered 640 \u00D7 360 CSS px");
+    expect(renderedText(640, 360, 1)).toBe("640 \u00D7 360 CSS px");
   });
 
   it("appends device pixels when DPR differs from 1", () => {
-    expect(renderedText(640, 360, 2)).toBe(
-      "Rendered 640 \u00D7 360 CSS px (1280 \u00D7 720 device px at 2x)",
-    );
+    expect(renderedText(640, 360, 2)).toBe("640 \u00D7 360 px (1280 \u00D7 720 @2x)");
   });
 
   it("rounds fractional CSS pixels to whole numbers", () => {
-    expect(renderedText(640.4, 360.6, 1)).toBe("Rendered 640 \u00D7 361 CSS px");
+    expect(renderedText(640.4, 360.6, 1)).toBe("640 \u00D7 361 CSS px");
   });
 });
 
@@ -72,9 +70,9 @@ describe("provenance notes", () => {
     expect(sourceNote({ naturalSource: "file", density: 1, estimate: false })).toBeNull();
   });
 
-  it("marks an image-set() candidate as a best guess", () => {
+  it("marks an image-set() candidate as an estimate", () => {
     expect(sourceNote({ naturalSource: "file", density: 2, estimate: true })).toBe(
-      "served at 2x · image-set() candidate, best guess",
+      "served at 2x · image-set() estimate",
     );
   });
 

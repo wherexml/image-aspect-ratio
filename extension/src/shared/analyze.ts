@@ -4,8 +4,8 @@
 
 import { frac, roundFrac, simplifyRatio, type Frac } from "../../../src/lib/ratio";
 import { matchImageRatio } from "../../../src/lib/image-ratio-match";
-import { isLinkPreviewRatio, LINK_PREVIEW_HINT, platformHint } from "./ratio-tags";
-import type { NaturalSource, Orientation, RatioAnalysis } from "./types";
+import { isLinkPreviewRatio, linkPreviewHint, platformHint } from "./ratio-tags";
+import type { Locale, NaturalSource, Orientation, RatioAnalysis } from "./types";
 
 /** SVG / CSS number syntax: optional sign, digits with an optional fraction, optional exponent. */
 const NUMBER_SYNTAX = /^([+-]?)(\d+\.?\d*|\.\d+)(?:[eE]([+-]?\d+))?$/;
@@ -94,7 +94,7 @@ export function analyzeRational(wf: Frac, hf: Frac): RatioAnalysis {
  * Facts for a natural size. Integer pixels take the full path (ratio match, megapixels, hint);
  * any non-integer input is routed to the exact rational path and never reaches matchImageRatio.
  */
-export function analyzeNatural(w: number, h: number): RatioAnalysis {
+export function analyzeNatural(w: number, h: number, locale: Locale = "en"): RatioAnalysis {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
     return {
       ratio: null,
@@ -116,8 +116,9 @@ export function analyzeNatural(w: number, h: number): RatioAnalysis {
   const hf = frac(hi);
   const ratio = ratioLabel(wf, hf);
   const match = matchImageRatio(w, h);
-  const platform = platformHint(ratio);
-  const hint = platform ?? (match === null && isLinkPreviewRatio(w, h) ? LINK_PREVIEW_HINT : null);
+  const platform = platformHint(ratio, locale);
+  const hint =
+    platform ?? (match === null && isLinkPreviewRatio(w, h) ? linkPreviewHint(locale) : null);
 
   return {
     ratio,
@@ -134,12 +135,17 @@ export function analyzeNatural(w: number, h: number): RatioAnalysis {
  * pixels: it takes the exact rational path (no megapixels, no raster ratio match) even when its
  * numbers happen to be integers.
  */
-export function analyzeMeasured(w: number, h: number, source: NaturalSource): RatioAnalysis {
+export function analyzeMeasured(
+  w: number,
+  h: number,
+  source: NaturalSource,
+  locale: Locale = "en",
+): RatioAnalysis {
   if (source === "viewBox") {
     if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
       return analyzeRational(frac(0n), frac(1n));
     }
     return analyzeRational(numberToFrac(w), numberToFrac(h));
   }
-  return analyzeNatural(w, h);
+  return analyzeNatural(w, h, locale);
 }

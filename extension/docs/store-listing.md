@@ -50,7 +50,12 @@ What it does:
 - **Calculate new sizes.** The popup has a calculator: enter a width and height, pick a target
   ratio, and read the solved dimension. You can carry the last inspected size straight into it.
 - **Copy in one click.** Copy the size, the ratio, a CSS `aspect-ratio` declaration, or a one-line
-  summary.
+  summary with clear labels.
+- **Open directly in web tools with the image loaded.** Click a web tool button from any inspected
+  image to transfer it locally into `imageaspectratio.com` (Crop / Change Aspect Ratio, Add
+  Padding, Make Square, Safe Zone Checker) or carry measured dimensions into the full calculator.
+- **Built-in multi-language UI.** Automatically follows your browser language or switches anytime
+  between English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, and Deutsch.
 
 Privacy:
 
@@ -100,22 +105,31 @@ exactly this shipped behavior:
   extension. Invalid text (for example a pasted address) is never stored, and any invalid saved
   value encountered on load is scrubbed from storage immediately. In private windows the calculator
   and tab choice use session storage under private keys instead.
-- **Website handoff.** Website links open `https://imageaspectratio.com` in a new tab with
-  `rel="noopener noreferrer"` (no referrer) and exactly three attribution labels: `utm_source`
-  (`chrome_ext` or `edge_ext`), `utm_medium` (`extension`) and `utm_campaign` (where the link was
-  shown and what it opens). The website's own policy applies after the click.
+- **Website handoff.** When you explicitly click an "Edit on web" or "Open calculator" button,
+  the extension transfers the inspected image (or pixel dimensions) locally in browser memory into
+  the newly opened `https://imageaspectratio.com` tab using its single-site permission for
+  `https://imageaspectratio.com/*`. Nothing is uploaded to any server; the temporary transfer data
+  is cleared immediately after delivery or when the tab closes. For cross-origin images blocked
+  from direct canvas/CORS reads, a local visible-tab crop via `activeTab` is attempted before
+  falling back cleanly to opening the tool page. Links open with `rel="noopener noreferrer"` and
+  carry three attribution labels (`utm_source`, `utm_medium`, `utm_campaign`). The website's own
+  policy applies after the click.
+- **Language preference.** Your selected UI language (`auto` or one of the 8 supported locales) is
+  saved locally in `chrome.storage.local` under `arc.lang`.
 - **Publisher.** Skylance LLC, public contact admin@imageaspectratio.com.
 
 ## Permissions (justifications, verbatim for the store form)
 
 | Permission     | Justification                                                                                                                                                                               |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `activeTab`    | Grants temporary access to the current tab only after the user clicks the toolbar button, the menu item or the shortcut. Replaces any host permission.                                      |
-| `scripting`    | Injects the bundled inspector script into that tab on demand. No script is injected automatically.                                                                                          |
+| `activeTab`    | Grants temporary access to the current tab only after the user clicks the toolbar button, the menu item or the shortcut, and supports local visible-area fallback capture on explicit handoff. |
+| `scripting`    | Injects the bundled inspector script into the active tab on demand, and delivers a user-triggered local image or pixel size into a newly opened `imageaspectratio.com` tool tab.            |
 | `contextMenus` | Adds "Check aspect ratio" to the right-click menu for images and videos.                                                                                                                    |
-| `storage`      | Keeps the last measurement in session memory (private windows separately) so the popup can show it, and keeps validated calculator numbers on the device. Nothing is synced or transmitted. |
+| `storage`      | Keeps the last measurement in session memory (private windows separately), and keeps validated calculator numbers and UI language choice on the device. Nothing is synced or transmitted.   |
 
-Host permissions: none. `<all_urls>`: not requested.
+Host permissions: `https://imageaspectratio.com/*` only (used solely to load the user-selected
+image or pixel dimensions locally into `imageaspectratio.com` tools after an explicit click).
+`<all_urls>`: not requested.
 
 ## Remote code
 
@@ -144,12 +158,14 @@ Certifications (all three ticked):
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 - I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-Rationale (kept here for the reviewer and the publisher): the only network activity the extension
-starts is the on-demand image probe described above, which requests an image URL declared by the
-page (or the DPR-estimated candidate chosen from an `image-set()`) from its original host and sends
-nothing to the developer. Stored data stays on the device, holds only numbers and fixed labels, and
-includes no URL. Confirm this reading of "collected" against current store policy, and match the
-published privacy policy, before each submission.
+Rationale (kept here for the reviewer and the publisher): the only network requests the extension
+starts are (1) the on-demand measurement probe described above (`new Image()`), and (2) an
+on-click `fetch(..., { credentials: "same-origin" })` for the selected image's original host URL
+when the user explicitly clicks an "Edit on web (sends this image)" action so the image can be
+transferred locally in browser memory into `imageaspectratio.com`. Nothing is uploaded to the
+developer or any remote image-processing server. Stored data stays on the device, holds only
+numbers and fixed labels, and includes no URL. Confirm this reading of "collected" against current
+store policy, and match the published privacy policy, before each submission.
 
 ## Store assets
 

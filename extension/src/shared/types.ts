@@ -150,12 +150,78 @@ export interface NoticeRecord {
   expires: number;
 }
 
+/** Supported UI locales. `"auto"` follows the browser UI language. */
+export type Locale = "en" | "zh-CN" | "zh-TW" | "ja" | "ko" | "es" | "fr" | "de";
+export type LocalePref = "auto" | Locale;
+
+/** Viewport-relative crop rect used when CORS prevents direct pixel reading. */
+export interface CaptureFallbackRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  viewportW: number;
+  viewportH: number;
+  dpr: number;
+}
+
+/** Image data captured locally on explicit user click for transfer to imageaspectratio.com. */
+export interface CapturedImagePayload {
+  dataUrl: string;
+  mimeType: string;
+  filename: string;
+}
+
+/** Optional web tool preset applied after opening /change-image-aspect-ratio. */
+export interface HandoffToolPreset {
+  targetRatio?: string;
+  framing?: "fit" | "fill";
+}
+
+/** Optional pixel dimensions prefilled on /calculator. */
+export interface HandoffDimensions {
+  width: string;
+  height: string;
+}
+
+/** Message sent when the user explicitly clicks a web tool button. */
+export interface HandoffOpenMessage {
+  type: "arc:handoff-open";
+  path: string;
+  surface: "card" | "popup";
+  intent: string;
+  image?: CapturedImagePayload;
+  fallbackCapture?: CaptureFallbackRect;
+  preset?: HandoffToolPreset;
+  dimensions?: HandoffDimensions;
+}
+
+/** Browser-supplied source binding for the last inspected record (numbers only, no URLs). */
+export interface LastInspectedMeta {
+  tabId: number;
+  frameId: number;
+  ts: number;
+}
+
+/** Message sent from the popup to request capture from the active tab + handoff. */
+export interface HandoffFromPopupMessage {
+  type: "arc:handoff-from-popup";
+  path: string;
+  intent: string;
+  wantsImage: boolean;
+  expectedTs?: number;
+  preset?: HandoffToolPreset;
+  dimensions?: HandoffDimensions;
+}
+
 /** Storage keys used across the extension. */
 export const STORAGE_KEYS = {
   lastInspected: "arc.lastInspected",
+  lastInspectedMeta: "arc.lastInspectedMeta",
   notice: "arc.notice",
   calc: "arc.calc",
   tab: "arc.tab",
+  lang: "arc.lang",
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

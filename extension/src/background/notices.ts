@@ -5,10 +5,12 @@
 // event, because the worker may be suspended before a timer fires. Action calls on a tab that
 // has since closed reject; those rejections are caught.
 
+import { getMessages, loadResolvedLocale } from "../shared/i18n";
 import {
   noticeKeyForTab,
   PRIVATE_SUFFIX,
   type LaunchFailReason,
+  type Locale,
   type NoticeRecord,
 } from "../shared/types";
 
@@ -28,7 +30,14 @@ interface PendingReset {
 
 type ResetMap = Record<string, PendingReset>;
 
-const timers = new Map<number, ReturnType<typeof setTimeout>>();
+interface ActiveTimer {
+  timer: ReturnType<typeof setTimeout>;
+  reason: LaunchFailReason;
+}
+
+const timers = new Map<number, ActiveTimer>();
+/** Tabs whose toolbar title was overridden by a failure notice and should track locale changes. */
+const overriddenTitleTabs = new Set<number>();
 let generationCounter = 0;
 let resetQueue: Promise<void> = Promise.resolve();
 
@@ -46,8 +55,9 @@ function ignore(promise: Promise<unknown> | undefined): void {
   if (promise && typeof promise.catch === "function") promise.catch(() => undefined);
 }
 
-function titleFor(reason: LaunchFailReason): string {
-  return reason === "restricted" ? RESTRICTED_TITLE : FAILED_TITLE;
+function titleFor(reason: LaunchFailReason, locale: Locale = "en"): string {
+  const m = getMessages(locale);
+  return reason === "restricted" ? m.actionTitleRestricted : m.actionTitleFailed;
 }
 
 async function readResets(key: string): Promise<ResetMap> {
@@ -68,9 +78,25 @@ async function writeResets(key: string, resets: ResetMap): Promise<void> {
   }
 }
 
-function resetBadge(tabId: number): void {
+function resetBadge(tabId: number, locale: Locale = "en"): void {
+  overriddenTitleTabs.add(tabId);
   ignore(chrome.action.setBadgeText({ text: "", tabId }));
-  ignore(chrome.action.setTitle({ title: DEFAULT_TITLE, tabId }));
+  ignore(chrome.action.setTitle({ title: getMessages(locale).actionTitleDefault, tabId }));
+}
+
+/** Updates all per-tab title overrides (both active failures and reset tabs) on locale change. */
+export function refreshNoticeTitles(locale: Locale): void {
+  const defaultTitle = getMessages(locale).actionTitleDefault;
+  for (const tabId of overriddenTitleTabs) {
+    const active = timers.get(tabId);
+    const title = active ? titleFor(active.reason, locale) : defaultTitle;
+    ignore(chrome.action.setTitle({ title, tabId }));
+  }
+}
+
+/** Forgets per-tab title tracking when a tab closes. */
+export function clearTabNoticeTitle(tabId: number): void {
+  overriddenTitleTabs.delete(tabId);
 }
 
 /** Clears the badge only if `generation` is still the latest one for the tab. */
@@ -80,8 +106,9 @@ function finishReset(tabId: number, generation: number, privateContext: boolean)
     const resets = await readResets(key);
     const pending = resets[String(tabId)];
     if (pending && pending.generation !== generation) return;
+    const { locale } = await loadResolvedLocale().catch(() => ({ locale: "en" as Locale }));
     timers.delete(tabId);
-    resetBadge(tabId);
+    resetBadge(tabId, locale);
     if (pending) {
       delete resets[String(tabId)];
       await writeResets(key, resets);
@@ -96,20 +123,22 @@ export async function showFailure(
   privateContext: boolean,
   now: number = Date.now(),
 ): Promise<void> {
+  const { locale } = await loadResolvedLocale().catch(() => ({ locale: "en" as Locale }));
+  overriddenTitleTabs.add(tabId);
   ignore(chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR, tabId }));
   ignore(chrome.action.setBadgeText({ text: "!", tabId }));
-  ignore(chrome.action.setTitle({ title: titleFor(reason), tabId }));
+  ignore(chrome.action.setTitle({ title: titleFor(reason, locale), tabId }));
 
   generationCounter += 1;
   const generation = generationCounter;
   const expires = now + NOTICE_MS;
 
   const previous = timers.get(tabId);
-  if (previous !== undefined) clearTimeout(previous);
-  timers.set(
-    tabId,
-    setTimeout(() => void finishReset(tabId, generation, privateContext), NOTICE_MS),
-  );
+  if (previous !== undefined) clearTimeout(previous.timer);
+  timers.set(tabId, {
+    timer: setTimeout(() => void finishReset(tabId, generation, privateContext), NOTICE_MS),
+    reason,
+  });
 
   const key = resetsKeyFor(privateContext);
   await enqueueReset(async () => {
@@ -137,10 +166,11 @@ export function reconcileBadges(
   return enqueueReset(async () => {
     const resets = await readResets(key);
     let changed = false;
+    const { locale } = await loadResolvedLocale().catch(() => ({ locale: "en" as Locale }));
     for (const [tabKey, pending] of Object.entries(resets)) {
       if (pending.expires > now) continue;
       const tabId = Number(tabKey);
-      if (Number.isSafeInteger(tabId) && !timers.has(tabId)) resetBadge(tabId);
+      if (Number.isSafeInteger(tabId) && !timers.has(tabId)) resetBadge(tabId, locale);
       delete resets[tabKey];
       changed = true;
     }
@@ -150,8 +180,9 @@ export function reconcileBadges(
 
 /** Test hook: forgets in-memory timers and resets the serialization queue. */
 export function resetNoticeStateForTests(): void {
-  for (const timer of timers.values()) clearTimeout(timer);
+  for (const entry of timers.values()) clearTimeout(entry.timer);
   timers.clear();
+  overriddenTitleTabs.clear();
   generationCounter = 0;
   resetQueue = Promise.resolve();
 }

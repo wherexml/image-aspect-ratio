@@ -43,8 +43,10 @@ them, and never commit a `.crx` or a `.pem` signing key.
 
 ## 3. Pre-submission checks
 
-- [ ] `manifest.json` permissions are exactly `activeTab`, `scripting`, `contextMenus`, `storage`.
-- [ ] No forbidden manifest keys (`content_scripts`, `host_permissions`, `web_accessible_resources`,
+- [ ] `manifest.json` permissions are exactly `activeTab`, `scripting`, `contextMenus`, `storage`,
+      and `host_permissions` is strictly `["https://imageaspectratio.com/*"]` (no `<all_urls>` or
+      third-party hosts).
+- [ ] No forbidden manifest keys (`content_scripts`, `web_accessible_resources`,
       `content_security_policy`, `externally_connectable`, `update_url`, optional permissions).
 - [ ] `version` bumped (`x.y.z`) and matches both zips.
 - [ ] Zip contents are only `.js`, `.json`, `.html`, `.css`, `.png`; no source maps, no `<all_urls>`.

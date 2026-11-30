@@ -1,7 +1,8 @@
 // Display and clipboard strings (spec §4.3). The multiplication sign is U+00D7 with a space on
 // each side, matching image-ratio-match.ts. Pure functions; no DOM, no page-derived strings.
 
-import type { NaturalSource } from "./types";
+import { getMessages } from "./i18n";
+import type { Locale, NaturalSource, RatioMatch } from "./types";
 
 /** U+00D7 multiplication sign, spaced, as used across the website. */
 export const TIMES = "\u00D7";
@@ -60,21 +61,20 @@ export function dprLabel(dpr: number): string {
  * Rendered size with device pixels when DPR ≠ 1 (spec §3.5). Floats are rounded to whole CSS px;
  * a simplified integer ratio is never shown for rendered floats.
  */
-export function renderedText(w: number, h: number, dpr: number): string {
+export function renderedText(w: number, h: number, dpr: number, locale: Locale = "en"): string {
+  const m = getMessages(locale);
   const cssW = Math.round(w);
   const cssH = Math.round(h);
+  const cssDims = dimensions(cssW, cssH);
   if (!Number.isFinite(dpr) || dpr === 1) {
-    return `Rendered ${dimensions(cssW, cssH)} CSS px`;
+    return m.renderedCssOnly(cssDims);
   }
   const devW = Math.round(w * dpr);
   const devH = Math.round(h * dpr);
-  return (
-    `Rendered ${dimensions(cssW, cssH)} CSS px ` +
-    `(${dimensions(devW, devH)} device px at ${dprLabel(dpr)}x)`
-  );
+  return m.renderedWithDpr(cssDims, dimensions(devW, devH), dprLabel(dpr));
 }
 
-/** `1.778:1 · Landscape`. */
+/** `1.778:1 · Landscape` (with optional localized orientation). */
 export function decimalOrientation(decimal: string | null, orientation: string | null): string {
   if (decimal && orientation) return `${decimal} · ${orientation}`;
   return decimal ?? orientation ?? "";
@@ -86,8 +86,18 @@ export function naturalLine(w: number, h: number, megapixels: string | null): st
 }
 
 /** `24 × 24 viewBox units`: SVG user units, never presented as raster pixels. */
-export function viewBoxLine(w: number, h: number): string {
-  return `${dimensions(w, h)} viewBox units`;
+export function viewBoxLine(w: number, h: number, locale: Locale = "en"): string {
+  return `${dimensions(w, h)} ${getMessages(locale).viewBoxUnits}`;
+}
+
+/** Formats an exact or near standard ratio match in the chosen locale. */
+export function matchText(match: RatioMatch, locale: Locale = "en"): string {
+  const m = getMessages(locale);
+  if (match.kind === "exact") return m.matchExact(match.label);
+  const target = dimensions(match.targetWidth, match.targetHeight);
+  return match.action === "crop"
+    ? m.matchNearCrop(match.label, target)
+    : m.matchNearPad(match.label, target);
 }
 
 /**
@@ -96,23 +106,27 @@ export function viewBoxLine(w: number, h: number): string {
  * - an SVG: `viewBox units, not pixels`
  * - a responsive image whose probe failed: `density-corrected`
  * - a probed file at another density: `served at 1.5x` (any measured density, not only 2x)
- * - an image-set() candidate chosen by device pixel ratio: `best guess` is appended
+ * - an image-set() candidate chosen by device pixel ratio: `image-set() estimate`
  */
-export function sourceNote(input: {
-  naturalSource: NaturalSource;
-  density: number | null;
-  estimate: boolean;
-}): string | null {
+export function sourceNote(
+  input: {
+    naturalSource: NaturalSource;
+    density: number | null;
+    estimate: boolean;
+  },
+  locale: Locale = "en",
+): string | null {
+  const m = getMessages(locale);
   const parts: string[] = [];
   switch (input.naturalSource) {
     case "stream":
-      parts.push("Current stream");
+      parts.push(m.noteCurrentStream);
       break;
     case "viewBox":
-      parts.push("viewBox units, not pixels");
+      parts.push(m.noteViewBoxNotPixels);
       break;
     case "density-corrected":
-      parts.push("density-corrected");
+      parts.push(m.noteDensityCorrected);
       break;
     default:
       break;
@@ -123,8 +137,8 @@ export function sourceNote(input: {
     Number.isFinite(input.density) &&
     input.density !== 1
   ) {
-    parts.push(`served at ${dprLabel(input.density)}x`);
+    parts.push(m.noteServedAt(dprLabel(input.density)));
   }
-  if (input.estimate) parts.push("image-set() candidate, best guess");
+  if (input.estimate) parts.push(m.noteImageSetEstimate);
   return parts.length > 0 ? parts.join(" · ") : null;
 }

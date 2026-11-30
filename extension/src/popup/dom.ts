@@ -52,19 +52,27 @@ export function button(label: string, className: string): HTMLButtonElement {
 export const COPY_BUFFER_CLASS = "copy-buffer";
 
 /**
- * Copies text, then shows "Copied" (or "Copy failed") on the button for 1.2 s. The result is
+ * Copies text, then shows a localized feedback label on the button for 1.2 s. The result is
  * also announced through the popup's polite live region when one exists.
  */
-export function copyText(text: string, source: HTMLButtonElement, label: string): Promise<boolean> {
+export function copyText(
+  text: string,
+  source: HTMLButtonElement,
+  label: string,
+  feedback: { copied: string; copyFailed: string } = {
+    copied: "Copied",
+    copyFailed: "Copy failed",
+  },
+): Promise<boolean> {
   return copyToClipboard(text, {
     container: document.body,
     bufferClass: COPY_BUFFER_CLASS,
     source,
   }).then((ok) => {
-    const message = ok ? "Copied" : "Copy failed";
+    const message = ok ? `\u2713 ${feedback.copied}` : feedback.copyFailed;
     source.textContent = message;
     const live = document.getElementById("live");
-    if (live) live.textContent = message;
+    if (live) live.textContent = ok ? feedback.copied : feedback.copyFailed;
     window.setTimeout(() => {
       source.textContent = label;
     }, 1200);
