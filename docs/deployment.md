@@ -1,5 +1,15 @@
 # Cloudflare deployment
 
+## Physical screen size calculator, guide FAQ parity & extension privacy release — 2026-12-01
+
+- **Released version**: `1eb85128-6c67-457d-bc65-9dc302f4a8a5` (100% traffic at `2026-11-30T17:28Z` / `2026-12-01 01:28 SGT`).
+- **Source commits**: `bca68fd` (merging `feat/physical-screen-size` `3c555ce` → `3edeae0` and `feat/chrome-extension` `9efd1ea` → `35b107a` on `main`, pushed to `origin/main`).
+- **Prior active & safe rollback version**: `4e688cd5-bbae-4b90-9d30-9033cecfd499`.
+- **Scope**:
+  - Iteration 8 (`8d68c53`, `2159fa4`, `3c555ce` → `3edeae0`, `bca68fd`): Added `src/lib/screen-size.ts`, `src/components/v3/ScreenSizeCalculator.tsx`, `src/content/guide-faqs.ts`, `src/test/screen-size.test.ts` (34 tests), and `src/test/screen-size-pages.test.tsx` (25 tests); upgraded `/16-9-aspect-ratio-calculator` and `/ultrawide-aspect-ratio-calculator` with interactive physical screen size calculators, nominal-diagonal tables, and FAQs, and added `FAQPage` JSON-LD parity on `/what-is-aspect-ratio`. Frozen `/` and `/calculator` remained untouched with zero `ScreenSizeCalculator` preload.
+  - Chrome/Edge MV3 Extension v1.1.0 & web readiness (`2cd1795`, `3b3b9fc`, `e6e6406`, `5acc0fb`, `9efd1ea` → `35b107a`): Added isolated `extension/` workspace (`Image Aspect Ratio Checker & Calculator` v1.1.0, 8-language i18n, structured in-page card & popup calculator, single-site `https://imageaspectratio.com/*` local image/dimension handoff, 24 test files / 255 tests), guarded `SafeZoneCheckerV3` + `useLocalToolImage` against late auto-sample overwrite races during local handoff, and published the browser extension privacy disclosure section on `/privacy`.
+- **Live verification**: `npx tsc --noEmit` (0 errors), `npm test` (21 files, 320/320 tests), `npm --prefix extension run typecheck`, `npm --prefix extension run pack`, `npm --prefix extension test` (24 files, 255/255 tests), and `npx eslint extension/` (0 errors) passed before deploy; `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed 36/36; `GET /_geo/script.js` returned `200` (`5,949` bytes); live `/privacy` verified extension single-site local handoff, session/private-window separation, and language storage disclosure; live `/16-9-aspect-ratio-calculator`, `/ultrawide-aspect-ratio-calculator`, and `/what-is-aspect-ratio` verified screen size sections and `FAQPage` JSON-LD; live `/` verified zero `ScreenSizeCalculator` preload.
+
 ## Near-ratio handoff, core internal links & HTML Cache-Control release — 2026-11-30
 
 - **Released version**: `4e688cd5-bbae-4b90-9d30-9033cecfd499` (100% traffic at `2026-11-30T13:31Z` / `21:31 BJT`, superseding initial deploy `6f3926c3-fe46-40f0-92e3-5a8d02da7c60` after first-frame handoff UI fix).
