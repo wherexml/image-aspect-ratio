@@ -46,3 +46,6 @@ ci-results/
 # Local reports and sprint artifacts are not application source.
 /reports/
 **/docs/sprint/
+
+# Packed browser extension archives and store captures
+extension/releases/
