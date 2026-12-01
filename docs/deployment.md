@@ -1,5 +1,16 @@
 # Cloudflare deployment
 
+## Chrome Web Store entry links & published ID record — 2026-12-01
+
+- **Released version**: `e263fe74-eeab-440d-be86-9c152ac75942` (100% traffic at `2026-12-01T13:28Z` / `21:28 SGT`).
+- **Source commit**: `ce34acb` (`main`, built from a clean `git archive HEAD` snapshot and pushed to `origin/main`).
+- **Prior active & safe rollback version**: `1eb85128-6c67-457d-bc65-9dc302f4a8a5`.
+- **Scope**:
+  - Added `CHROME_EXTENSION_URL` (`https://chromewebstore.google.com/detail/image-aspect-ratio-checke/bhffnmnkchbopffjofilillghlpfjbad`) in `src/lib/seo.ts`.
+  - Added desktop-only (`hidden sm:contents`) `Chrome Extension` header pill link in `src/components/v3/V3PageShell.tsx` beside the theme control (preserving single-row 56 px mobile header and frozen `/` & `/calculator` `<title>`, `<h1>`, hero, and 28-page `sitemap.xml`).
+  - Added `Chrome Extension` link in the global footer (`src/routes/__root.tsx`), a `Browser extension` section in `src/routes/about.tsx`, a store link in `src/routes/privacy.tsx`, header/footer assertions in `src/test/p0-telemetry-nav.test.tsx`, and recorded the published Chrome Web Store ID & URL in `extension/docs/submission-checklist.md`.
+- **Live verification**: `npx tsc --noEmit` (0 errors) and `npm test` (21 files, 321/321 tests) passed before deploy; `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed 36/36; `GET /_geo/script.js` returned `200` (`5,949` bytes); live `/`, `/about`, and `/privacy` verified the published Chrome Web Store URL; live Ego Lite browser checks confirmed crisp desktop header (`1440×900`) and single-row `56 px` mobile header (`360×780`, zero overflow).
+
 ## Physical screen size calculator, guide FAQ parity & extension privacy release — 2026-12-01
 
 - **Released version**: `1eb85128-6c67-457d-bc65-9dc302f4a8a5` (100% traffic at `2026-11-30T17:28Z` / `2026-12-01 01:28 SGT`).
