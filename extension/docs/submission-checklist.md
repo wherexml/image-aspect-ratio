@@ -79,8 +79,9 @@ record. They are never written in this repository.
 
 ## 5. Submit
 
-- [ ] Chrome Web Store: upload the `chrome` zip, paste the listing copy, answer the data-usage form,
+- [x] Chrome Web Store: upload the `chrome` zip, paste the listing copy, answer the data-usage form,
       set Remote code = No, submit for review. Submission requires separate authorization.
+      (Published 2026-12-01, v1.1.0.)
 - [ ] Edge Add-ons (Partner Center): upload the `edge` zip, reuse the listing copy and privacy URL,
       category "Developer tools", submit for review.
 
@@ -89,7 +90,7 @@ record. They are never written in this repository.
 Record the public store identifiers here once each listing is live. These are public and safe to
 commit; dashboard screenshots and any private account details are not.
 
-- Chrome Web Store item ID: _tbd_
-- Chrome Web Store URL: _tbd_
+- Chrome Web Store item ID: `bhffnmnkchbopffjofilillghlpfjbad`
+- Chrome Web Store URL: https://chromewebstore.google.com/detail/image-aspect-ratio-checke/bhffnmnkchbopffjofilillghlpfjbad
 - Edge Add-ons item ID: _tbd_
 - Edge Add-ons URL: _tbd_

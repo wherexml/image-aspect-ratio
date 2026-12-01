@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
-import { CONTENT_UPDATED, MAINTAINER, REPOSITORY_URL } from "@/lib/seo";
+import { CHROME_EXTENSION_URL, CONTENT_UPDATED, MAINTAINER, REPOSITORY_URL } from "@/lib/seo";
 import { usePageEngagement } from "@/lib/tool-analytics";
 
 import { analyticsScript, geoAnalyticsScript } from "../lib/analytics";
@@ -160,6 +160,7 @@ function RootComponent() {
             <Link to="/contact">Contact</Link>
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
+            <a href={CHROME_EXTENSION_URL} target="_blank" rel="noopener noreferrer">Chrome Extension</a>
             <a href={REPOSITORY_URL}>Source</a>
           </nav>
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs sm:col-span-3">

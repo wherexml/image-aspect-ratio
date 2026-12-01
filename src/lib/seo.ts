@@ -1,6 +1,8 @@
 import { canonicalUrl, robotsDirective, isSocialDetail, ALL_CANONICAL_LABELS, type CanonicalPath, type SiteConfig, site } from "./site";
 
 export const REPOSITORY_URL = "https://github.com/wherexml/image-aspect-ratio";
+export const CHROME_EXTENSION_URL =
+  "https://chromewebstore.google.com/detail/image-aspect-ratio-checke/bhffnmnkchbopffjofilillghlpfjbad";
 export const MAINTAINER = { "@type": "Person", name: "wherexml", url: "https://github.com/wherexml" };
 // Actual content review date; never derive this from build time.
 export const CONTENT_UPDATED = "2026-11-22";

@@ -13,6 +13,7 @@ vi.mock("@/lib/site", () => ({
 
 import { AspectRatioCalculatorV2 } from "@/components/v2/AspectRatioCalculatorV2";
 import { VideoAspectRatioV2 } from "@/components/v2/VideoAspectRatioV2";
+import { CHROME_EXTENSION_URL } from "@/lib/seo";
 import { ANALYTICS_UI_VER, resetUmamiQueueForTest } from "@/lib/tool-analytics";
 import { routeTree } from "@/routeTree.gen";
 
@@ -126,6 +127,13 @@ describe("P0 active tool telemetry and SSR mobile nav deduplication", () => {
     await waitFor(() => {
       expect(container.querySelectorAll(".v2-nav-desktop a").length).toBeGreaterThan(0);
     });
+    const headerExt = screen.getByTestId("v3-chrome-extension-link");
+    expect(headerExt).toHaveAttribute("href", CHROME_EXTENSION_URL);
+    expect(headerExt).toHaveAttribute("target", "_blank");
+    expect(headerExt).toHaveAttribute("rel", "noopener noreferrer");
+    const footerExt = container.querySelector(`footer a[href="${CHROME_EXTENSION_URL}"]`);
+    expect(footerExt).not.toBeNull();
+    expect(footerExt).toHaveAttribute("rel", "noopener noreferrer");
     expect(container.querySelector(".v2-nav-menu--mobile")).toBeNull();
 
     const mobileDetails = container.querySelector("details.v2-nav-mobile") as HTMLDetailsElement | null;

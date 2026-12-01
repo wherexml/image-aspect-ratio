@@ -4,9 +4,10 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronDown, Instagram, Monitor, Moon, Music2, Sun, Youtube } from "lucide-react";
+import { ChevronDown, Instagram, Monitor, Moon, Music2, Puzzle, Sun, Youtube } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { V2RoutePath } from "@/components/v2/V2PageShell";
+import { CHROME_EXTENSION_URL } from "@/lib/seo";
 import { trackInteractionEvent } from "@/lib/tool-analytics";
 import "./v3.css";
 
@@ -522,7 +523,7 @@ export function V3PageShell({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {hero && compareV2To && (
             <Link to={compareV2To} className="v2-compare-link" data-testid="v3-compare-v2">
               <span>Compare V2</span>
@@ -540,6 +541,19 @@ export function V3PageShell({
               </svg>
             </Link>
           )}
+          <span className="hidden sm:contents">
+            <a
+              href={CHROME_EXTENSION_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="v2-compare-link"
+              data-testid="v3-chrome-extension-link"
+              aria-label="Install Chrome Extension from Chrome Web Store"
+            >
+              <Puzzle className="h-3.5 w-3.5 shrink-0 text-[var(--brand)]" aria-hidden="true" />
+              <span>Chrome Extension</span>
+            </a>
+          </span>
           <V3ThemeControl />
         </div>
       </header>
