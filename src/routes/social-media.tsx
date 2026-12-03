@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SocialMediaHubV2 } from "@/components/v2/SocialRatioV2";
 import { SocialHubReference } from "@/components/v3/SocialReference";
 import { V3PageShell } from "@/components/v3/V3PageShell";
+import { VerticalCrossPlatformComparison } from "@/components/v3/VideoComparisonDiagram";
 import { PLACEMENTS_CHECKED } from "@/content/image-placements";
 import { HUB_FAQS } from "@/content/social-ratios";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
@@ -35,6 +36,7 @@ function SocialMediaPage() {
     >
       <SocialMediaHubV2 rootLinks />
       <SocialHubReference />
+      <VerticalCrossPlatformComparison currentPath="/social-media" />
     </V3PageShell>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from "@/components/v2/SocialRatioV2";
 import { SocialPlatformReference } from "@/components/v3/SocialReference";
 import { V3PageShell } from "@/components/v3/V3PageShell";
+import { VerticalCrossPlatformComparison } from "@/components/v3/VideoComparisonDiagram";
 import { SOCIAL_UPDATED } from "@/content/social-ratios";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 
@@ -37,6 +38,7 @@ function TikTokPage() {
         path="/tiktok-aspect-ratio"
         reference={<SocialPlatformReference path="/tiktok-aspect-ratio" />}
       />
+      <VerticalCrossPlatformComparison currentPath="/tiktok-aspect-ratio" />
       <SocialPlatformRelatedNav currentPath="/tiktok-aspect-ratio" rootLinks />
     </V3PageShell>
   );

@@ -9,6 +9,7 @@ import {
   type V3StepItem,
 } from "@/components/v3/V3Editorial";
 import { V3PageShell } from "@/components/v3/V3PageShell";
+import { VideoAspectComparisonFigure } from "@/components/v3/VideoComparisonDiagram";
 
 const PAGE_TITLE = "Video Aspect Ratio Simulator — 16:9, 9:16 & 4K Crop Guide";
 const DESCRIPTION =
@@ -167,45 +168,49 @@ function VideoAspectRatioV3Page() {
           items: FEATURES,
         }}
         referenceSection={
-          <section aria-labelledby="v3-video-standards" className="space-y-4">
-            <div className="space-y-1">
-              <p className="v3-eyebrow">Sequence Reference</p>
-              <h2
-                id="v3-video-standards"
-                className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl"
-              >
-                Broadcast, Vertical Social &amp; Cinema Video Standards
-              </h2>
-            </div>
+          <div className="space-y-12">
+            <VideoAspectComparisonFigure />
 
-            <div className="v3-table-wrap">
-              <table className="v3-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Format</th>
-                    <th scope="col">Pixel Resolution</th>
-                    <th scope="col">Exact Ratio</th>
-                    <th scope="col">Editing Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {VIDEO_STANDARDS_TABLE.map(row => (
-                    <tr key={row.standard}>
-                      <td className="font-semibold text-foreground">{row.standard}</td>
-                      <td className="num font-medium text-foreground">{row.pixels}</td>
-                      <td className="num font-semibold text-primary">{row.ratio}</td>
-                      <td className="text-muted-foreground">{row.notes}</td>
+            <section aria-labelledby="v3-video-standards" className="space-y-4">
+              <div className="space-y-1">
+                <p className="v3-eyebrow">Sequence Reference</p>
+                <h2
+                  id="v3-video-standards"
+                  className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+                >
+                  Broadcast, Vertical Social &amp; Cinema Video Standards
+                </h2>
+              </div>
+
+              <div className="v3-table-wrap">
+                <table className="v3-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Format</th>
+                      <th scope="col">Pixel Resolution</th>
+                      <th scope="col">Exact Ratio</th>
+                      <th scope="col">Editing Notes</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Note: Geometry assumes square pixels (1.0 PAR). YouTube Help currently recommends
-              16:9 (up to 3840 × 2160) for standard video thumbnails and 9:16 (up to 2160 × 3840)
-              for Shorts thumbnails (verified 2026-11).
-            </p>
-          </section>
+                  </thead>
+                  <tbody>
+                    {VIDEO_STANDARDS_TABLE.map(row => (
+                      <tr key={row.standard}>
+                        <td className="font-semibold text-foreground">{row.standard}</td>
+                        <td className="num font-medium text-foreground">{row.pixels}</td>
+                        <td className="num font-semibold text-primary">{row.ratio}</td>
+                        <td className="text-muted-foreground">{row.notes}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Note: Geometry assumes square pixels (1.0 PAR). YouTube Help currently recommends
+                16:9 (up to 3840 × 2160) for standard video thumbnails and 9:16 (up to 2160 × 3840)
+                for Shorts thumbnails (verified 2026-11).
+              </p>
+            </section>
+          </div>
         }
         faq={{ items: FAQS }}
         relatedTools={{
