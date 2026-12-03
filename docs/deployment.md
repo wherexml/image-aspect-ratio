@@ -1,5 +1,16 @@
 # Cloudflare deployment
 
+## Core scenario comparison diagrams & cross-platform cheat sheets release — 2026-12-03
+
+- **Released version**: `31a655cb-47eb-444d-b4a7-01b6f7e34c48` (100% traffic at `2026-12-03T03:01Z` / `11:01 BJT`).
+- **Source commit**: `f2e3e15` (`main`, built from a clean `git archive f2e3e15` snapshot and pushed to `origin/main`).
+- **Prior active & safe rollback version**: `e263fe74-eeab-440d-be86-9c152ac75942`.
+- **Scope**:
+  - Added `src/components/v3/VideoComparisonDiagram.tsx` (`VideoAspectComparisonFigure`, `VerticalCrossPlatformComparison`, `LandscapeReframeDiagram`) with theme-aware accessible SVGs and responsive `.v3-table-wrap` cheat sheets.
+  - Mounted the new visual comparison diagrams, practical dimension cheat sheets, and cross-route internal links on `/video-aspect-ratio`, `/tiktok-aspect-ratio`, `/instagram-reel-aspect-ratio`, `/youtube-shorts-aspect-ratio`, `/instagram-story-aspect-ratio`, `/youtube-aspect-ratio`, and `/social-media` (outside `SocialPlatformReference` to preserve unit-test table contracts).
+  - Preserved the 30-day SEO freeze (through `2026-12-24`): zero changes to `/`, `/calculator`, or the 28-page `sitemap.xml`.
+- **Live verification**: `npx tsc --noEmit` (0 errors) and `npm test` (21 files, 321/321 tests) passed before deploy; `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed 36/36; `GET /_geo/script.js` returned `200` (`5,949` bytes); live Ego Lite browser verification passed on `/video-aspect-ratio` and `/tiktok-aspect-ratio` with zero horizontal overflow.
+
 ## Chrome Web Store entry links & published ID record — 2026-12-01
 
 - **Released version**: `e263fe74-eeab-440d-be86-9c152ac75942` (100% traffic at `2026-12-01T13:28Z` / `21:28 SGT`).
