@@ -1,5 +1,17 @@
 # Cloudflare deployment
 
+## P0 UX, mobile header, Track A ratio upgrades & GEO logging release — 2026-12-05
+
+- **Released version**: `1740ff02-b3d6-49a3-83c4-05aa73a5d669` (100% traffic at `2026-12-05T04:40Z` / `12:40 BJT`).
+- **Source commits**: `fd45786` on top of `e0a5aa3` (`main`, clean working tree, pushed to `origin/main`).
+- **Prior active & safe rollback version**: `31a655cb-47eb-444d-b4a7-01b6f7e34c48`.
+- **Scope**:
+  - P0 UX, mobile & telemetry (`e0a5aa3`): Direct `Width`/`Height (px)` inputs with live BigInt ratio math & telemetry in `ImageInspectorV2`; sticky bottom `.v2-export-dock` + per-load `identity` multi-image export telemetry fix in `StudioFrameEditorV2`; single-row 53 px mobile header (icon-only brand mark + single cycling theme button defaulting to `system`) in `V3PageShell`; compact 3×3 mobile presets + `sessionStorage` state persistence in `AspectRatioCalculatorV2`.
+  - Track A SEO content upgrades (`e0a5aa3`): Added `#1920x1080-aspect-ratio` Full HD metrics, copyable BigInt scaled equivalents table, and 2 new 1080p FAQs on `/16-9-aspect-ratio-calculator`; focused Title/H1 on `21:9 Aspect Ratio`, added 8-row copyable 21:9 pixel quick reference table and 2 new 21:9 FAQs on `/ultrawide-aspect-ratio-calculator`; embedded interactive `GuideRatioCalculator` (`Find ratio` + `Solve size`), 3 SSR worked GCD examples, 6th FAQ parity (`aspect-ratio-guide.json` + `guide-faqs.ts`), and core internal links on `/what-is-aspect-ratio`.
+  - GEO & release hygiene (`fd45786`): Allowlisted `/llms.txt` in `recordGeoRequest`, refreshed `public/llms.txt` descriptions, added `(2026)` to `/video-aspect-ratio` page title, and bumped `ANALYTICS_UI_VER` to `"20261205a"`.
+  - Preserved the 30-day SEO freeze (through `2026-12-24`): zero changes to frozen `src/routes/index.tsx`, `src/routes/calculator.tsx`, or the 28-page `sitemap.xml` (`src/lib/site.ts`).
+- **Live verification**: `npx tsc --noEmit` (0 errors) and `npm test` (23 files, 329/329 tests) passed before deploy; `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed 36/36; `GET /_geo/script.js` (`200`, 5,949 bytes), `GET /yub8zwt6y237ca1wybrfked1jnptbhv5.txt` (`200`, 33 bytes), and `GET /llms.txt` (`200`, 7,436 bytes) passed; live Ego Lite browser smoke verification on `/16-9-aspect-ratio-calculator`, `/ultrawide-aspect-ratio-calculator`, `/what-is-aspect-ratio`, and `/video-aspect-ratio` (`?analytics_test=1`) confirmed new components, titles, and zero horizontal overflow.
+
 ## Core scenario comparison diagrams & cross-platform cheat sheets release — 2026-12-03
 
 - **Released version**: `31a655cb-47eb-444d-b4a7-01b6f7e34c48` (100% traffic at `2026-12-03T03:01Z` / `11:01 BJT`).
