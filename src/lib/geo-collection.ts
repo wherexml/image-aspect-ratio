@@ -153,7 +153,7 @@ export function recordGeoRequest(request: Request, response: Response, rawEnv: u
   if (!configured(request, env) || !env.GEO_SOURCE_TOKEN || !ctx?.waitUntil ||
       !["GET", "HEAD"].includes(request.method) || url.pathname.startsWith("/_geo/") ||
       url.searchParams.get("analytics_test") === "1" ||
-      (!response.headers.get("content-type")?.includes("text/html") && !["/sitemap.xml", "/robots.txt"].includes(url.pathname))) return;
+      (!response.headers.get("content-type")?.includes("text/html") && !["/sitemap.xml", "/robots.txt", "/llms.txt"].includes(url.pathname))) return;
   const ip = request.headers.get("CF-Connecting-IP");
   if (!ip || !/^[0-9a-fA-F:.]+$/.test(ip)) return;
   const safe = (value: string) => value.replace(/["\\\x00-\x1f\x7f]/g, "_").slice(0, 1000);

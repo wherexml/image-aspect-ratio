@@ -11,7 +11,7 @@ import {
 import { V3PageShell } from "@/components/v3/V3PageShell";
 import { VideoAspectComparisonFigure } from "@/components/v3/VideoComparisonDiagram";
 
-const PAGE_TITLE = "Video Aspect Ratio Simulator — 16:9, 9:16 & 4K Crop Guide";
+const PAGE_TITLE = "Video Aspect Ratio Simulator — 16:9, 9:16 & 4K Guide (2026)";
 const DESCRIPTION =
   "Simulate 16:9 widescreen, 9:16 vertical, and 2.39:1 cinema video framing with exact Fit/Fill crop loss math and DCI vs UHD 4K pixel dimensions.";
 

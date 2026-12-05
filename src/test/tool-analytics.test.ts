@@ -19,7 +19,7 @@ import {
   usePageEngagement,
   useToolTracking,
 } from "@/lib/tool-analytics";
-import { geoCollection } from "@/lib/geo-collection";
+import { geoCollection, recordGeoRequest } from "@/lib/geo-collection";
 
 describe("tool-analytics real-time GEOInflow bridge and engagement signals", () => {
   const originalLocation = window.location;
@@ -351,5 +351,108 @@ describe("P0 Umami readiness queue and geoCollection attribution", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const forwarded = JSON.parse(String(init.body)) as { payload: { url: string } };
     expect(forwarded.payload.url).toBe("/calculator?utm_medium=organic");
+  });
+
+  it("logs /llms.txt, /robots.txt, /sitemap.xml and HTML requests via recordGeoRequest while skipping static assets and test probes", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise) };
+    const env = { GEO_RELAY_KEY: "test-key", GEO_SOURCE_TOKEN: "source-token" };
+
+    const llmsReq = new Request("https://imageaspectratio.com/llms.txt", {
+      method: "GET",
+      headers: {
+        "CF-Connecting-IP": "203.0.113.42",
+        "User-Agent": "GPTBot/1.0 (+https://openai.com/gptbot)",
+      },
+    });
+    Object.assign(llmsReq, { cf: {} });
+    recordGeoRequest(
+      llmsReq,
+      new Response("# llms", { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } }),
+      env,
+      ctx,
+    );
+
+    const robotsReq = new Request("https://imageaspectratio.com/robots.txt", {
+      method: "GET",
+      headers: { "CF-Connecting-IP": "203.0.113.43", "User-Agent": "PerplexityBot/1.0" },
+    });
+    Object.assign(robotsReq, { cf: {} });
+    recordGeoRequest(
+      robotsReq,
+      new Response("User-agent: *", { status: 200, headers: { "Content-Type": "text/plain" } }),
+      env,
+      ctx,
+    );
+
+    const sitemapReq = new Request("https://imageaspectratio.com/sitemap.xml", {
+      method: "GET",
+      headers: { "CF-Connecting-IP": "203.0.113.44", "User-Agent": "Googlebot/2.1" },
+    });
+    Object.assign(sitemapReq, { cf: {} });
+    recordGeoRequest(
+      sitemapReq,
+      new Response("<urlset/>", { status: 200, headers: { "Content-Type": "application/xml" } }),
+      env,
+      ctx,
+    );
+
+    const htmlReq = new Request("https://imageaspectratio.com/calculator", {
+      method: "GET",
+      headers: { "CF-Connecting-IP": "203.0.113.45", "User-Agent": "ClaudeBot/1.0" },
+    });
+    Object.assign(htmlReq, { cf: {} });
+    recordGeoRequest(
+      htmlReq,
+      new Response("<html></html>", { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }),
+      env,
+      ctx,
+    );
+
+    // Non-allowlisted binary asset and ?analytics_test=1 probe must be skipped.
+    const assetReq = new Request("https://imageaspectratio.com/og-image.png", {
+      method: "GET",
+      headers: { "CF-Connecting-IP": "203.0.113.46", "User-Agent": "GPTBot/1.0" },
+    });
+    Object.assign(assetReq, { cf: {} });
+    recordGeoRequest(
+      assetReq,
+      new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "image/png" } }),
+      env,
+      ctx,
+    );
+
+    const probeReq = new Request("https://imageaspectratio.com/llms.txt?analytics_test=1", {
+      method: "GET",
+      headers: { "CF-Connecting-IP": "203.0.113.47", "User-Agent": "GPTBot/1.0" },
+    });
+    Object.assign(probeReq, { cf: {} });
+    recordGeoRequest(
+      probeReq,
+      new Response("# llms", { status: 200, headers: { "Content-Type": "text/plain" } }),
+      env,
+      ctx,
+    );
+
+    await Promise.all(pending);
+
+    const batchCalls = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/batches"));
+    expect(batchCalls).toHaveLength(4);
+
+    const lines = batchCalls.map(([, init]) => {
+      const payload = JSON.parse(String((init as RequestInit).body)) as {
+        events: Array<{ line: string }>;
+      };
+      return payload.events[0]?.line || "";
+    });
+    expect(lines.some((line) => line.includes('"GET /llms.txt HTTP/1.1" 200') && line.includes("GPTBot/1.0"))).toBe(true);
+    expect(lines.some((line) => line.includes('"GET /robots.txt HTTP/1.1" 200') && line.includes("PerplexityBot/1.0"))).toBe(true);
+    expect(lines.some((line) => line.includes('"GET /sitemap.xml HTTP/1.1" 200') && line.includes("Googlebot/2.1"))).toBe(true);
+    expect(lines.some((line) => line.includes('"GET /calculator HTTP/1.1" 200') && line.includes("ClaudeBot/1.0"))).toBe(true);
   });
 });

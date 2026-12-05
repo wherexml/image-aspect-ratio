@@ -18,9 +18,9 @@
 - [Annotate screenshot](https://imageaspectratio.com/annotate-screenshot): Add curved arrows, numbered step badges, highlight boxes, and text callouts to screenshots locally in browser.
 - [Blur & pixelate screenshot](https://imageaspectratio.com/blur-screenshot): Permanently redact sensitive emails, API keys, and tokens using flattened Gaussian blur or mosaic pixelation before exporting.
 - [Aspect ratio calculator](https://imageaspectratio.com/calculator): Find an aspect ratio from width and height, solve a matching width or height in pixels, or scale dimensions using exact fraction math.
-- [16:9 aspect ratio calculator](https://imageaspectratio.com/16-9-aspect-ratio-calculator): Solve width or height at exact 16:9 in whole pixels; apply 640×360 to 3840×2160 examples.
-- [Video aspect ratio](https://imageaspectratio.com/video-aspect-ratio): Enter dimensions to compare widescreen and vertical frame fit; assumes square pixels.
-- [Ultrawide calculator](https://imageaspectratio.com/ultrawide-aspect-ratio-calculator): Distinguish exact pixel ratios (43:18, 64:27, 12:5) from the 21:9 marketing category.
+- [16:9 aspect ratio calculator](https://imageaspectratio.com/16-9-aspect-ratio-calculator): Solve width or height at exact 16:9 in whole pixels, inspect the 1920×1080 (Full HD 1080p) reference and 300 DPI print specs, and copy scaled presets from 640×360 to 3840×2160.
+- [Video aspect ratio](https://imageaspectratio.com/video-aspect-ratio): Enter dimensions to compare 16:9 widescreen, 9:16 vertical, and 4K UHD/DCI frame fit and crop retention; assumes square pixels.
+- [21:9 aspect ratio & ultrawide calculator](https://imageaspectratio.com/ultrawide-aspect-ratio-calculator): Copy exact 21:9 pixel dimensions (2560×1080, 3440×1440, 3840×1600, 5120×2160) and distinguish true pixel ratios (43:18, 64:27, 12:5) from strict 7:3.
 
 ## Social media dimensions & safe zones
 - [TikTok, Reels & Shorts safe zone checker](https://imageaspectratio.com/safe-zone-checker): Preview 1080×1920 vertical frames against TikTok, Instagram Reels, and YouTube Shorts UI overlays and download a transparent PNG guide.
@@ -35,7 +35,7 @@
 - [YouTube Shorts aspect ratio](https://imageaspectratio.com/youtube-shorts-aspect-ratio): Compare vertical 9:16 and square 1:1 geometry; consult official classification rules.
 
 ## Learn
-- [What is aspect ratio?](https://imageaspectratio.com/what-is-aspect-ratio): An illustrated guide to width:height, common ratios, exact calculations, cropping, padding, and stretching.
+- [What is aspect ratio & how to calculate it](https://imageaspectratio.com/what-is-aspect-ratio): Visual guide with step-by-step GCD formulas, 3 worked examples, an embedded interactive calculator, and Fit/Fill/Stretch explanations.
 - [Exact fractions vs rounded pixels](https://imageaspectratio.com/exact-fractions-vs-rounded-pixels): How reduced ratios, whole-pixel scaling, rounding direction, exact crops, and CSS aspect-ratio behave in practice.
 
 ## About and support
