@@ -101,6 +101,8 @@ type LoadedImage = {
   name: string;
   width: number;
   height: number;
+  /** Per-load identity so exporting different photos at the same target size is not deduplicated. */
+  identity: string;
 };
 
 type RatioOption = {
@@ -700,12 +702,13 @@ export function StudioFrameEditorV2({
         }
         if (!img.naturalWidth || !img.naturalHeight) throw new Error("decode");
         if (img.naturalWidth * img.naturalHeight > INPUT_MAX_PIXELS) throw new Error("pixels");
-        const nextLoaded = {
+        const nextLoaded: LoadedImage = {
           img,
           url,
           name: file.name || "Pasted image",
           width: img.naturalWidth,
           height: img.naturalHeight,
+          identity: `${img.naturalWidth}x${img.naturalHeight}:${file.size}:${id}`,
         };
         setLoaded(prev => {
           if (prev) {
@@ -1019,7 +1022,7 @@ export function StudioFrameEditorV2({
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(dlUrl), 10_000);
-      trackingRef.current.imageExport(`${activeFormat}:${width}x${height}`);
+      trackingRef.current.imageExport(`${snapLoaded.identity}:${activeFormat}:${width}x${height}`);
     } catch {
       if (id === generationRef.current) setExportError(ERR_DOWNLOAD);
     } finally {
@@ -1068,7 +1071,7 @@ export function StudioFrameEditorV2({
       });
       if (id !== generationRef.current) return;
       if (res.ok) {
-        trackingRef.current.copy(`png:${width}x${height}`);
+        trackingRef.current.copy(`${snapLoaded.identity}:png:${width}x${height}`);
         setCopied(true);
         if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = window.setTimeout(() => {
@@ -1157,7 +1160,7 @@ export function StudioFrameEditorV2({
       link.remove();
       setTimeout(() => URL.revokeObjectURL(dlUrl), 10_000);
       trackingRef.current.preset(`pack_zip_${res.count}`);
-      trackingRef.current.imageExport(`zip:${res.count}:${activeFormat}`);
+      trackingRef.current.imageExport(`${snapLoaded.identity}:zip:${res.count}:${activeFormat}`);
     } catch {
       if (id === generationRef.current) setExportError(ERR_DOWNLOAD);
     } finally {
@@ -1181,7 +1184,7 @@ export function StudioFrameEditorV2({
     <section
       ref={setShellEl}
       aria-label={mode === "square" ? "Make image square" : "Change image aspect ratio"}
-      className="mt-8 space-y-4"
+      className="mt-4 space-y-3.5 sm:mt-8 sm:space-y-4"
     >
       <FileInput
         controller={fileController}
@@ -1230,8 +1233,8 @@ export function StudioFrameEditorV2({
           </FileInputDropzone>
         )}
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
-          <div ref={workspaceRef} className="v2-stage-card min-h-[24rem] sm:min-h-[29rem]">
+        <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
+          <div ref={workspaceRef} className="v2-stage-card min-h-[15rem] sm:min-h-[26rem] lg:sticky lg:top-4">
             {!loaded ? (
               <FileInputDropzone
                 pasteTarget="document"
@@ -1295,7 +1298,7 @@ export function StudioFrameEditorV2({
             )}
           </div>
 
-          <div className="v2-panel space-y-5">
+          <div className="v2-panel space-y-4">
             {mode === "ratio" && loaded && loadedNearMatch && (
               <div
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground"
@@ -1768,35 +1771,6 @@ export function StudioFrameEditorV2({
               )}
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
-              <Button
-                disabled={!loaded || !outputSize || busy || reading}
-                focusableWhenDisabled
-                pendingAnnouncement="Encoding image"
-                onClick={() => handleDownload()}
-                className="v2-btn v2-btn--primary flex-1"
-                data-testid="v2-download-btn"
-              >
-                <Download aria-hidden="true" className="h-4 w-4" />
-                <span>{exporting ? "Encoding…" : "Download image"}</span>
-              </Button>
-
-              <Button
-                disabled={!loaded || !outputSize || busy || reading || !imageCopySupported}
-                focusableWhenDisabled
-                onClick={() => handleCopy()}
-                className="v2-btn v2-btn--outline px-3"
-                data-testid="v2-copy-image-btn"
-              >
-                {copied ? (
-                  <Check aria-hidden="true" className="h-4 w-4" />
-                ) : (
-                  <Copy aria-hidden="true" className="h-4 w-4" />
-                )}
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </Button>
-            </div>
-
             {mode === "ratio" && (
               <Collapsible
                 open={packOpen}
@@ -1907,11 +1881,57 @@ export function StudioFrameEditorV2({
               </Collapsible>
             )}
 
-            {exportError && (
-              <p role="alert" className="text-xs font-medium text-destructive">
-                {exportError}
-              </p>
-            )}
+            <div className="v2-export-dock" data-testid="v2-export-dock">
+              {sizeCalc.ok && (
+                <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span className="truncate font-medium">
+                    {format === "jpeg" ? "JPG" : format.toUpperCase()}
+                    {format !== "png" ? ` ${quality}%` : ""}
+                  </span>
+                  <span className="num shrink-0 font-semibold text-foreground">
+                    {sizeCalc.width} × {sizeCalc.height} px
+                    {loaded && showEncodedSize && sizeReadout.bytes !== null
+                      ? ` · ${formatByteSize(sizeReadout.bytes)}`
+                      : ""}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <Button
+                  disabled={!loaded || !outputSize || busy || reading}
+                  focusableWhenDisabled
+                  pendingAnnouncement="Encoding image"
+                  onClick={() => handleDownload()}
+                  className="v2-btn v2-btn--primary flex-1"
+                  data-testid="v2-download-btn"
+                >
+                  <Download aria-hidden="true" className="h-4 w-4" />
+                  <span>{exporting ? "Encoding…" : "Download image"}</span>
+                </Button>
+
+                <Button
+                  disabled={!loaded || !outputSize || busy || reading || !imageCopySupported}
+                  focusableWhenDisabled
+                  onClick={() => handleCopy()}
+                  className="v2-btn v2-btn--outline px-3"
+                  data-testid="v2-copy-image-btn"
+                >
+                  {copied ? (
+                    <Check aria-hidden="true" className="h-4 w-4" />
+                  ) : (
+                    <Copy aria-hidden="true" className="h-4 w-4" />
+                  )}
+                  <span>{copied ? "Copied" : "Copy"}</span>
+                </Button>
+              </div>
+
+              {exportError && (
+                <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+                  {exportError}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </FileInput>

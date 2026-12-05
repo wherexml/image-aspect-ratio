@@ -27,4 +27,9 @@ export const GUIDE_FAQS: readonly { question: string; answer: string }[] = [
     answer:
       "Dividing pixel width by pixel height reflects display shape only when pixels are square, which our video calculator assumes by default. Certain legacy and anamorphic formats use non-square pixels; calculating display aspect ratio for those formats requires factoring in the pixel aspect ratio.",
   },
+  {
+    question: "How do you calculate the aspect ratio of an image?",
+    answer:
+      "Find the greatest common divisor (GCD) of the image’s pixel width and height, then divide both numbers by that GCD. For example, a 1080 × 1350 photo has a GCD of 270, giving 1080 ÷ 270 = 4 and 1350 ÷ 270 = 5, or a 4:5 aspect ratio. Dividing width by height (1080 ÷ 1350 = 0.8) gives the decimal form.",
+  },
 ];

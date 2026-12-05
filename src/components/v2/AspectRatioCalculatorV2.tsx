@@ -178,6 +178,55 @@ export function AspectRatioCalculatorV2({
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState(560);
   const dragActiveRef = useRef(false);
+  const sessionDirtyRef = useRef(false);
+  const storageKey = `arc-calc-state:${variant}`;
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Partial<{
+        mode: CalcMode;
+        ultraPresetId: string;
+        ratioW: string;
+        ratioH: string;
+        knownSide: KnownSide;
+        knownPx: string;
+        dimW: string;
+        dimH: string;
+        targetSide: KnownSide;
+        targetPx: string;
+      }>;
+      if (variant === "all" && (saved.mode === "solve" || saved.mode === "identify" || saved.mode === "scale")) {
+        setMode(saved.mode);
+      }
+      if (variant === "ultrawide" && typeof saved.ultraPresetId === "string" && ULTRAWIDE_PRESETS.some(p => p.id === saved.ultraPresetId)) {
+        setUltraPresetId(saved.ultraPresetId);
+      }
+      if (typeof saved.ratioW === "string") setRatioW(saved.ratioW);
+      if (typeof saved.ratioH === "string") setRatioH(saved.ratioH);
+      if (saved.knownSide === "width" || saved.knownSide === "height") setKnownSide(saved.knownSide);
+      if (typeof saved.knownPx === "string") setKnownPx(saved.knownPx);
+      if (typeof saved.dimW === "string") setDimW(saved.dimW);
+      if (typeof saved.dimH === "string") setDimH(saved.dimH);
+      if (saved.targetSide === "width" || saved.targetSide === "height") setTargetSide(saved.targetSide);
+      if (typeof saved.targetPx === "string") setTargetPx(saved.targetPx);
+    } catch {
+      // Ignore storage read errors in restricted environments.
+    }
+  }, [storageKey, variant]);
+
+  useEffect(() => {
+    if (!sessionDirtyRef.current) return;
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ mode, ultraPresetId, ratioW, ratioH, knownSide, knownPx, dimW, dimH, targetSide, targetPx }),
+      );
+    } catch {
+      // Ignore storage write errors in private browsing modes.
+    }
+  }, [storageKey, mode, ultraPresetId, ratioW, ratioH, knownSide, knownPx, dimW, dimH, targetSide, targetPx]);
 
   useEffect(() => {
     if (!externalPresetSignal) return;
@@ -307,6 +356,7 @@ export function AspectRatioCalculatorV2({
 
   const handleSwap = () => {
     setCopied(false);
+    sessionDirtyRef.current = true;
     tracking.changed();
     if (effectiveMode === "solve") {
       setRatioW(ratioH);
@@ -319,6 +369,12 @@ export function AspectRatioCalculatorV2({
 
   const handleReset = () => {
     setCopied(false);
+    sessionDirtyRef.current = false;
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore restricted storage environments.
+    }
     tracking.cancel();
     if (variant === "ultrawide") {
       setUltraPresetId("uwqhd");
@@ -342,6 +398,7 @@ export function AspectRatioCalculatorV2({
     const pf = parsePositive(factorStr);
     const base = targetSide === "width" ? pDW : pDH;
     if (!pf.ok || !base.ok) return;
+    sessionDirtyRef.current = true;
     tracking.preset(`scale_${factorStr}`);
     tracking.changed();
     setTargetPx(roundFrac(mul(base.value, pf.value)).toString());
@@ -399,10 +456,10 @@ export function AspectRatioCalculatorV2({
     <section
       ref={setShellEl}
       aria-label="Calculator"
-      className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_25.5rem]"
+      className="mt-4 grid items-start gap-4 sm:mt-8 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_25.5rem]"
     >
       <div className="order-2 flex flex-col lg:order-1 lg:sticky lg:top-6">
-        <div ref={workspaceRef} className="v2-stage-card min-h-[20rem] sm:min-h-[26rem]">
+        <div ref={workspaceRef} className="v2-stage-card min-h-[14rem] sm:min-h-[26rem]">
           {result ? (
             <div className="relative flex items-center justify-center">
               <span className="num absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold text-muted-foreground">
@@ -463,8 +520,8 @@ export function AspectRatioCalculatorV2({
         </p>
       </div>
 
-      <div className="v2-panel order-1 space-y-4 lg:order-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="v2-panel order-1 space-y-3 sm:space-y-4 lg:order-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
           {variant === "all" ? (
             <SegmentedControl
               aria-label="Calculation mode"
@@ -472,6 +529,7 @@ export function AspectRatioCalculatorV2({
               onValueChange={val => {
                 if (val === "solve" || val === "identify" || val === "scale") {
                   setCopied(false);
+                  sessionDirtyRef.current = true;
                   tracking.cancel();
                   if (val === "scale" && pRW.ok && pRH.ok && pKnown.ok) {
                     const out = solve(
@@ -551,7 +609,7 @@ export function AspectRatioCalculatorV2({
         </div>
 
         {effectiveMode === "solve" && variant === "all" && (
-          <div className="space-y-3">
+          <div className="space-y-2.5 sm:space-y-3">
             <RadioGroup
               aria-label="Ratio presets"
               value={matchedGeneralPresetId}
@@ -559,6 +617,7 @@ export function AspectRatioCalculatorV2({
                 const found = GENERAL_PRESETS.find(p => p.id === val);
                 if (!found) return;
                 setCopied(false);
+                sessionDirtyRef.current = true;
                 tracking.preset(found.id);
                 tracking.changed();
                 setRatioW(found.w);
@@ -573,9 +632,11 @@ export function AspectRatioCalculatorV2({
                   className="v2-preset-card"
                   data-testid={`v2-calc-preset-${p.id}`}
                 >
-                  <Thumb w={Number(p.w)} h={Number(p.h)} active={matchedGeneralPresetId === p.id} />
+                  <span className="hidden sm:block">
+                    <Thumb w={Number(p.w)} h={Number(p.h)} active={matchedGeneralPresetId === p.id} />
+                  </span>
                   <span className="num text-xs font-semibold text-foreground">{p.id}</span>
-                  <span className="text-[11px] leading-tight">{p.hint}</span>
+                  <span className="hidden text-[11px] leading-tight sm:block">{p.hint}</span>
                 </Radio>
               ))}
             </RadioGroup>
@@ -622,6 +683,7 @@ export function AspectRatioCalculatorV2({
                     aria-invalid={!pRW.ok}
                     onValueChange={val => {
                       setCopied(false);
+                      sessionDirtyRef.current = true;
                       tracking.changed();
                       setRatioW(val);
                     }}
@@ -643,6 +705,7 @@ export function AspectRatioCalculatorV2({
                     aria-invalid={!pRH.ok}
                     onValueChange={val => {
                       setCopied(false);
+                      sessionDirtyRef.current = true;
                       tracking.changed();
                       setRatioH(val);
                     }}
@@ -749,6 +812,7 @@ export function AspectRatioCalculatorV2({
                   aria-invalid={!pKnown.ok}
                   onValueChange={val => {
                     setCopied(false);
+                    sessionDirtyRef.current = true;
                     tracking.changed();
                     setKnownPx(val);
                   }}
@@ -769,6 +833,7 @@ export function AspectRatioCalculatorV2({
                     type="button"
                     onClick={() => {
                       setCopied(false);
+                      sessionDirtyRef.current = true;
                       tracking.preset(s.id);
                       tracking.changed();
                       setKnownPx(knownSide === "width" ? s.w : s.h);
@@ -797,6 +862,7 @@ export function AspectRatioCalculatorV2({
                     aria-invalid={!pDW.ok}
                     onValueChange={val => {
                       setCopied(false);
+                      sessionDirtyRef.current = true;
                       tracking.changed();
                       setDimW(val);
                     }}
@@ -818,6 +884,7 @@ export function AspectRatioCalculatorV2({
                     aria-invalid={!pDH.ok}
                     onValueChange={val => {
                       setCopied(false);
+                      sessionDirtyRef.current = true;
                       tracking.changed();
                       setDimH(val);
                     }}
@@ -866,6 +933,7 @@ export function AspectRatioCalculatorV2({
                       aria-invalid={!pKnown.ok}
                       onValueChange={val => {
                         setCopied(false);
+                        sessionDirtyRef.current = true;
                         tracking.changed();
                         setTargetPx(val);
                       }}

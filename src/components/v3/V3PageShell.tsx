@@ -1,8 +1,3 @@
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@ui-sdk/react/segmented-control";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ChevronDown, Instagram, Monitor, Moon, Music2, Puzzle, Sun, Youtube } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
@@ -19,6 +14,14 @@ function applyTheme(pref: ThemePref) {
     pref === "dark" ||
     (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
+}
+
+function nextThemePref(current: ThemePref): ThemePref {
+  const osDark =
+    typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  if (current === "system") return osDark ? "light" : "dark";
+  if (current === (osDark ? "light" : "dark")) return osDark ? "dark" : "light";
+  return "system";
 }
 
 function V3ThemeControl() {
@@ -50,29 +53,31 @@ function V3ThemeControl() {
     return () => mq.removeEventListener("change", sync);
   }, [pref, ready]);
 
+  const label =
+    pref === "system"
+      ? "Color theme: System (click to switch)"
+      : pref === "dark"
+        ? "Color theme: Dark (click to switch)"
+        : "Color theme: Light (click to switch)";
+
   return (
-    <SegmentedControl
-      aria-label="Color theme"
-      value={pref}
-      onValueChange={val => {
-        if (val === "system" || val === "light" || val === "dark") setPref(val);
-      }}
-      className="v2-seg v2-seg--sm"
+    <button
+      type="button"
+      onClick={() => setPref(cur => nextThemePref(cur))}
+      aria-label={label}
+      title={label}
+      data-theme-pref={pref}
+      data-testid="v3-theme-toggle"
+      className="v2-icon-btn"
     >
-      <SegmentedControlIndicator className="v2-seg-indicator" />
-      <SegmentedControlItem value="system" className="v2-seg-item">
-        <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="sr-only sm:not-sr-only">System</span>
-      </SegmentedControlItem>
-      <SegmentedControlItem value="light" className="v2-seg-item">
-        <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="sr-only sm:not-sr-only">Light</span>
-      </SegmentedControlItem>
-      <SegmentedControlItem value="dark" className="v2-seg-item">
-        <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="sr-only sm:not-sr-only">Dark</span>
-      </SegmentedControlItem>
-    </SegmentedControl>
+      {pref === "system" ? (
+        <Monitor className="h-4 w-4" aria-hidden="true" />
+      ) : pref === "light" ? (
+        <Sun className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <Moon className="h-4 w-4" aria-hidden="true" />
+      )}
+    </button>
   );
 }
 
@@ -411,10 +416,7 @@ function V3DropdownNavigation() {
         }}
       >
         <summary className="v2-mobile-trigger" aria-label={`Tools: ${mobileLabel}`}>
-          <span className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Tool</span>
-            <span>{mobileLabel}</span>
-          </span>
+          <span className="min-w-0 truncate">{mobileLabel}</span>
           <ChevronDown aria-hidden="true" />
         </summary>
         {mobileOpen && (
@@ -506,26 +508,26 @@ export function V3PageShell({
 }) {
   return (
     <div className="v3-root min-h-screen bg-background text-foreground">
-      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pt-5 sm:px-6">
-        <div className="flex items-center gap-2.5">
+      <header className="v3-header-shell mx-auto max-w-6xl px-3 pt-2.5 pb-2 sm:px-6 sm:pt-5 sm:pb-0">
+        <div className="v3-header-brand flex items-center gap-2.5">
           <Link
             to="/"
             aria-label="Image Aspect Ratio home"
             className="flex items-center gap-2.5 font-display text-sm font-bold tracking-tight"
           >
-            <img src="/brand-mark.svg" width="28" height="28" alt="" />
-            <span>Image Aspect Ratio</span>
+            <img src="/brand-mark.svg" width="26" height="26" alt="" className="shrink-0 sm:h-7 sm:w-7" />
+            <span className="sr-only sm:not-sr-only">Image Aspect Ratio</span>
           </Link>
           {hero && compareV2To && (
-            <span className="v2-badge" data-testid="v3-preview-badge">
+            <span className="v2-badge hidden sm:inline-flex" data-testid="v3-preview-badge">
               V3 Preview
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="v3-header-actions flex items-center justify-end gap-2">
           {hero && compareV2To && (
-            <Link to={compareV2To} className="v2-compare-link" data-testid="v3-compare-v2">
+            <Link to={compareV2To} className="v2-compare-link hidden sm:inline-flex" data-testid="v3-compare-v2">
               <span>Compare V2</span>
               <svg
                 viewBox="0 0 14 14"
@@ -556,22 +558,24 @@ export function V3PageShell({
           </span>
           <V3ThemeControl />
         </div>
+
+        <div className="v3-header-nav min-w-0">
+          <V3DropdownNavigation />
+        </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-        <V3DropdownNavigation />
-
+      <main className="mx-auto max-w-6xl px-3 pb-16 sm:px-6">
         {hero ? (
-          <div className="mt-6">
-            <h1 className="font-display text-[2.1rem] font-extrabold leading-[0.95] tracking-[-0.035em] sm:text-6xl">
+          <div className="mt-3 sm:mt-6">
+            <h1 className="font-display text-[1.55rem] font-extrabold leading-[1.06] tracking-[-0.03em] sm:text-6xl sm:leading-[0.95] sm:tracking-[-0.035em]">
               {hero.title}
             </h1>
-            <p className="mt-2 max-w-xl text-sm text-muted-foreground sm:text-base">
+            <p className="mt-1.5 max-w-xl text-[13px] leading-snug text-muted-foreground sm:mt-2 sm:text-base">
               {hero.description}
             </p>
           </div>
         ) : (
-          <div className="v2-header-bar mt-5">
+          <div className="v2-header-bar mt-3 sm:mt-5">
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-semibold tracking-[-0.02em] text-zinc-900 dark:text-zinc-100">
                 {title}

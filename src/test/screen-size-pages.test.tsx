@@ -274,9 +274,9 @@ describe("FAQ text matches the lib output", () => {
   const sixteenNineText = SIXTEEN_NINE_FAQS.map(f => f.answer).join(" ");
   const ultrawideText = ULTRAWIDE_FAQS.map(f => f.answer).join(" ");
 
-  it("has four questions on each page matching the rendered disclosures", () => {
-    expect(SIXTEEN_NINE_FAQS).toHaveLength(4);
-    expect(ULTRAWIDE_FAQS).toHaveLength(4);
+  it("has six questions on each page matching the rendered disclosures", () => {
+    expect(SIXTEEN_NINE_FAQS).toHaveLength(6);
+    expect(ULTRAWIDE_FAQS).toHaveLength(6);
 
     for (const [route, expected, sectionId] of [
       [SixteenNineRoute, SIXTEEN_NINE_FAQS, "sixteen-nine-questions"],
@@ -358,7 +358,7 @@ describe("guide FAQ parity", () => {
       expect(next?.kind).toBe("paragraph");
       pairs.push({ question: block.text ?? "", answer: next?.text ?? "" });
     });
-    expect(pairs).toHaveLength(5);
+    expect(pairs).toHaveLength(6);
     expect(GUIDE_FAQS).toEqual(pairs);
   });
 });
@@ -374,29 +374,29 @@ describe("FAQPage JSON-LD", () => {
   const cases = [
     {
       path: "/16-9-aspect-ratio-calculator" as const,
-      title: "16:9 Aspect Ratio Calculator — Width & Height in Pixels",
+      title: "16:9 Aspect Ratio Calculator — 1920×1080 & Pixel Dimensions",
       tool: true,
-      updated: "2026-11-29",
+      updated: "2026-12-05",
       faqs: SIXTEEN_NINE_FAQS,
-      count: 4,
+      count: 6,
       second: "WebApplication",
     },
     {
       path: "/ultrawide-aspect-ratio-calculator" as const,
-      title: "Ultrawide Aspect Ratio Calculator — True Pixel Ratios & 21:9",
+      title: "21:9 Aspect Ratio & Ultrawide Calculator — Pixel Sizes",
       tool: true,
-      updated: "2026-11-29",
+      updated: "2026-12-05",
       faqs: ULTRAWIDE_FAQS,
-      count: 4,
+      count: 6,
       second: "WebApplication",
     },
     {
       path: "/what-is-aspect-ratio" as const,
-      title: "What Is Aspect Ratio? A Visual Guide with Examples",
+      title: "What Is Aspect Ratio & How to Calculate It (Examples)",
       tool: false,
-      updated: "2026-11-29",
+      updated: "2026-12-05",
       faqs: GUIDE_FAQS,
-      count: 5,
+      count: 6,
       second: "WebPage",
     },
   ];
@@ -442,11 +442,11 @@ describe("source contracts", () => {
   const ROUTES = [
     {
       file: "src/routes/16-9-aspect-ratio-calculator.tsx",
-      call: 'seoScripts(TITLE, DESCRIPTION, PATH, true, "2026-11-29", SIXTEEN_NINE_FAQS)',
+      call: 'seoScripts(TITLE, DESCRIPTION, PATH, true, "2026-12-05", SIXTEEN_NINE_FAQS)',
     },
     {
       file: "src/routes/ultrawide-aspect-ratio-calculator.tsx",
-      call: 'seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-30", ULTRAWIDE_FAQS)',
+      call: 'seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-12-05", ULTRAWIDE_FAQS)',
     },
     {
       file: "src/routes/what-is-aspect-ratio.tsx",

@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Check, Copy } from "lucide-react";
+import { useState } from "react";
 import { AspectRatioCalculatorV2 } from "@/components/v2/AspectRatioCalculatorV2";
 import { ScreenSizeCalculator } from "@/components/v3/ScreenSizeCalculator";
 import { V3PageShell } from "@/components/v3/V3PageShell";
@@ -6,14 +8,16 @@ import { ULTRAWIDE_SCREEN_ROWS } from "@/lib/screen-size";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 import {
   PROPORTION_STRIP,
+  TWENTY_ONE_NINE_QUICK_SIZES,
   ULTRAWIDE_SPECS,
   UWQHD_EXTRA_WIDTH_VS_STRICT,
   type UltrawideSpec,
 } from "@/lib/ultrawide-specs";
+import { copyTextSafe } from "@/lib/v2-clipboard";
 
-const TITLE = "Ultrawide Aspect Ratio Calculator — True Pixel Ratios & 21:9";
+const TITLE = "21:9 Aspect Ratio & Ultrawide Calculator — Pixel Sizes";
 const DESCRIPTION =
-  "Free ultrawide aspect ratio calculator. Scale 3440×1440 (43:18) and 2560×1080 (64:27) vs. strict 21:9, or inspect ultrawide screenshots locally with zero upload.";
+  "21:9 aspect ratio calculator and pixel dimensions guide. Copy exact 2560×1080 (64:27), 3440×1440 (43:18), 3840×1600, and 5120×2160 ultrawide sizes.";
 
 const ULTRAWIDE_FAQS: readonly { question: string; answer: string }[] = [
   {
@@ -35,6 +39,16 @@ const ULTRAWIDE_FAQS: readonly { question: string; answer: string }[] = [
     question: "Do these sizes account for curved panels, bezels or stands?",
     answer:
       "No. They are flat-rectangle geometry from the nominal diagonal and the pixel ratio. Curvature, bezels and the stand change the outside dimensions, so check the manufacturer's drawing before measuring a desk.",
+  },
+  {
+    question: "What pixel dimensions are 21:9 aspect ratio?",
+    answer:
+      "Common 21:9 ultrawide resolutions include 2560 × 1080 (64:27), 3440 × 1440 (43:18), 3840 × 1600 (12:5), and 5120 × 2160 (64:27). Strict mathematical 21:9 (7:3) equals 2520 × 1080 at 1080p height or 3360 × 1440 at 1440p height.",
+  },
+  {
+    question: "What is 21:9 aspect ratio as a decimal?",
+    answer:
+      "Strict 21:9 reduces to 7:3, which is about 2.33:1. Real ultrawide monitors marketed as 21:9 sit slightly wider: 64:27 (2560 × 1080 and 5120 × 2160) is about 2.37:1, 43:18 (3440 × 1440) is about 2.39:1, and 12:5 (3840 × 1600) is exactly 2.40:1.",
   },
 ];
 
@@ -113,7 +127,7 @@ const ULTRAWIDE_RELATED_TOOLS = [
 
 export const Route = createFileRoute("/ultrawide-aspect-ratio-calculator")({
   head: () => ({
-    scripts: seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-11-30", ULTRAWIDE_FAQS),
+    scripts: seoScripts(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator", true, "2026-12-05", ULTRAWIDE_FAQS),
     meta: previewSeoMeta(TITLE, DESCRIPTION, "/ultrawide-aspect-ratio-calculator"),
     links: seoLinks("/ultrawide-aspect-ratio-calculator"),
     styles: [{ children: ULTRAWIDE_CALC_SCOPE_CSS }],
@@ -122,21 +136,102 @@ export const Route = createFileRoute("/ultrawide-aspect-ratio-calculator")({
 });
 
 function UltrawidePage() {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopySize = async (value: string) => {
+    if (await copyTextSafe(value)) {
+      setCopiedKey(value);
+      window.setTimeout(() => {
+        setCopiedKey(current => (current === value ? null : current));
+      }, 1500);
+    }
+  };
+
   return (
     <V3PageShell
-      title="Ultrawide Aspect Ratio Calculator"
+      title="21:9 Aspect Ratio & Ultrawide Calculator"
       hero={{
         title: (
           <>
-            Ultrawide Aspect Ratio <span className="text-primary">Calculator</span>
+            21:9 Aspect Ratio &amp; <span className="text-primary">Ultrawide Calculator</span>
           </>
         ),
-        description: "Scale using your screen’s actual pixel ratio, or choose strict 21:9.",
+        description:
+          "Calculate exact 21:9 pixel dimensions and scale real ultrawide screens (2560 × 1080, 3440 × 1440, 3840 × 1600, 5120 × 2160) or strict 7:3.",
       }}
     >
       <div data-scope="ultrawide-calc">
         <AspectRatioCalculatorV2 variant="ultrawide" />
       </div>
+
+      <section
+        className="mt-12 space-y-4"
+        aria-labelledby="21-9-pixel-sizes"
+        data-testid="twenty-one-nine-quick-table"
+      >
+        <h2 id="21-9-pixel-sizes" className="font-display text-2xl font-bold">
+          21:9 aspect ratio pixel dimensions (quick reference)
+        </h2>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Copy standard 21:9 monitor and widescreen cinema resolutions below. Strict mathematical
+          21:9 reduces to <strong className="font-semibold text-foreground">7:3 (≈ 2.33:1)</strong>,
+          while commercial monitors use 64:27, 43:18, or 12:5. Planning widescreen video delivery?
+          Test framing and crop loss in the{" "}
+          <Link to="/video-aspect-ratio" className={proseLinkClass}>
+            video aspect ratio simulator
+          </Link>
+          .
+        </p>
+        <div
+          className="v3-table-wrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          tabIndex={0}
+          role="region"
+          aria-labelledby="21-9-pixel-sizes"
+        >
+          <table className="v3-table">
+            <thead>
+              <tr>
+                <th scope="col" className="whitespace-nowrap">Format / Panel</th>
+                <th scope="col" className="whitespace-nowrap">Dimensions (px)</th>
+                <th scope="col" className="whitespace-nowrap">Exact ratio</th>
+                <th scope="col" className="whitespace-nowrap">Megapixels</th>
+                <th scope="col" className="whitespace-nowrap">Typical use</th>
+                <th scope="col" className="whitespace-nowrap text-right">Copy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {TWENTY_ONE_NINE_QUICK_SIZES.map(item => {
+                const isCopied = copiedKey === item.copyText;
+                return (
+                  <tr key={item.resolution}>
+                    <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left font-medium text-foreground">
+                      {item.category}
+                    </th>
+                    <td className="num whitespace-nowrap font-semibold text-foreground">{item.resolution}</td>
+                    <td className="num whitespace-nowrap">
+                      {item.exactRatio}{" "}
+                      <span className="text-muted-foreground">({item.decimalRatio})</span>
+                    </td>
+                    <td className="num whitespace-nowrap">{item.megapixels}</td>
+                    <td className="text-muted-foreground">{item.useCase}</td>
+                    <td className="whitespace-nowrap text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleCopySize(item.copyText)}
+                        aria-label={`Copy ${item.copyText}`}
+                        className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        {isCopied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {isCopied ? "Copied" : "Copy"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section className="mt-12 space-y-4" aria-labelledby="ultrawide-real-ratios">
         <h2 id="ultrawide-real-ratios" className="font-display text-2xl font-bold">
@@ -396,31 +491,10 @@ function UltrawidePage() {
 
       <section className="mt-12 space-y-4" aria-labelledby="ultrawide-questions">
         <h2 id="ultrawide-questions" className="font-display text-2xl font-bold">
-          Ultrawide screen size questions
+          21:9 &amp; ultrawide questions
         </h2>
         <div className="max-w-3xl">
-          {[
-            {
-              question: "How tall is a 34-inch ultrawide compared with a 27-inch 16:9 monitor?",
-              answer:
-                "A 34-inch 3440 × 1440 (43:18) panel is about 31.36 in wide and 13.13 in tall. A 27-inch 16:9 panel is about 23.53 × 13.24 in, so the two are within about 0.11 in of each other in height while the ultrawide is about 7.83 in wider.",
-            },
-            {
-              question: "How large is a 16:9 video on a 34-inch ultrawide?",
-              answer:
-                "At full height it is about 23.34 in wide, with bars of about 4.01 in on each side. The picture is the same size as a 16:9 screen with a diagonal of about 26.78 in.",
-            },
-            {
-              question: "How wide is a 49-inch 32:9 super ultrawide?",
-              answer:
-                "A 49-inch 5120 × 1440 (32:9) panel is about 47.17 in wide and 13.27 in tall (119.8 × 33.7 cm). A 16:9 picture at full height takes half the panel width, about 23.58 in, like a 27.06-inch 16:9 screen.",
-            },
-            {
-              question: "Do these sizes account for curved panels, bezels or stands?",
-              answer:
-                "No. They are flat-rectangle geometry from the nominal diagonal and the pixel ratio. Curvature, bezels and the stand change the outside dimensions, so check the manufacturer's drawing before measuring a desk.",
-            },
-          ].map(q => (
+          {ULTRAWIDE_FAQS.map(q => (
             <details key={q.question} className="border-b py-4">
               <summary className="cursor-pointer text-sm font-semibold leading-6">{q.question}</summary>
               <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{q.answer}</p>

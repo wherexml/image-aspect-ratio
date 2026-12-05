@@ -66,3 +66,53 @@
 }
 
 .ratio-guide-figure:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+
+.ratio-guide-examples { list-style: none; padding: 0; margin: 16px 0 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ratio-guide-example-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ratio-guide-example-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ratio-guide-example-top span { font-size: 12px; font-weight: 600; color: var(--foreground); }
+.ratio-guide-example-top strong { font-size: 14px; font-weight: 700; color: var(--brand); }
+.ratio-guide-body p.ratio-guide-example-meta { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
+.ratio-guide-example-math { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--foreground); background: var(--accent); border-radius: 6px; padding: 6px 8px; word-break: break-word; }
+
+.ratio-guide-calc { margin-block: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.ratio-guide-calc-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ratio-guide-body p.ratio-guide-calc-kicker { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; color: var(--muted-foreground); line-height: 1.4; }
+.ratio-guide-body p.ratio-guide-calc-sub { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted-foreground); }
+.ratio-guide-calc-tabs { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--accent); border: 1px solid var(--border); gap: 2px; }
+.ratio-guide-calc-tabs button { border: 0; background: transparent; color: var(--muted-foreground); font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 6px; cursor: pointer; transition: background .15s, color .15s; }
+.ratio-guide-calc-tabs button.is-active { background: var(--foreground); color: var(--background); }
+.ratio-guide-calc-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.ratio-guide-calc-body { display: flex; flex-direction: column; gap: 14px; }
+.ratio-guide-calc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ratio-guide-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font-size: 12px; font-family: var(--font-mono); cursor: pointer; transition: border-color .15s, background .15s; }
+.ratio-guide-chip em { font-style: normal; font-weight: 700; color: var(--muted-foreground); }
+.ratio-guide-chip:hover { border-color: var(--foreground); }
+.ratio-guide-chip.is-active { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, var(--background)); }
+.ratio-guide-chip.is-active em { color: var(--brand); }
+.ratio-guide-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.ratio-guide-calc-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ratio-guide-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ratio-guide-field span { font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
+.ratio-guide-field input,.ratio-guide-field select { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font-family: var(--font-mono); font-size: 14px; }
+.ratio-guide-field input:focus-visible,.ratio-guide-field select:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+.ratio-guide-calc-output { background: var(--accent); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ratio-guide-calc-metrics { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ratio-guide-calc-label { display: block; font-size: 11px; color: var(--muted-foreground); }
+.ratio-guide-calc-value { display: block; font-size: 20px; font-weight: 700; color: var(--foreground); line-height: 1.25; }
+.ratio-guide-copy-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; border: 0; background: var(--foreground); color: var(--background); font-size: 12px; font-weight: 600; cursor: pointer; }
+.ratio-guide-copy-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ratio-guide-calc-steps { display: block; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--foreground); word-break: break-word; }
+.ratio-guide-body p.ratio-guide-calc-error { margin: 0; font-size: 13px; color: var(--destructive); }
+
+@media (max-width: 760px) {
+  .ratio-guide-examples { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .ratio-guide-calc { padding: 14px; }
+  .ratio-guide-calc-inputs { grid-template-columns: 1fr; }
+  .ratio-guide-calc-value { font-size: 18px; }
+}

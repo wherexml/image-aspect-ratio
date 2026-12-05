@@ -1,15 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Check, Copy } from "lucide-react";
+import { useState } from "react";
 import { AspectRatioCalculatorV2 } from "@/components/v2/AspectRatioCalculatorV2";
 import { ScreenSizeCalculator } from "@/components/v3/ScreenSizeCalculator";
 import { V3PageShell } from "@/components/v3/V3PageShell";
 import { SIXTEEN_NINE_SCREEN_ROWS } from "@/lib/screen-size";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
-import { NEAR_SIXTEEN_NINE_SPECS, SIXTEEN_NINE_SPECS } from "@/lib/sixteen-nine-specs";
+import { FULL_HD_SCALE_ROWS, NEAR_SIXTEEN_NINE_SPECS, SIXTEEN_NINE_SPECS } from "@/lib/sixteen-nine-specs";
+import { copyTextSafe } from "@/lib/v2-clipboard";
 
 const PATH = "/16-9-aspect-ratio-calculator";
-const TITLE = "16:9 Aspect Ratio Calculator — Width & Height in Pixels";
+const TITLE = "16:9 Aspect Ratio Calculator — 1920×1080 & Pixel Dimensions";
 const DESCRIPTION =
-  "Enter a width or height to get the matching 16:9 size in whole pixels, with exact and rounded results. Apply 720p, 1080p, 1440p or 4K in one click.";
+  "Calculate exact 16:9 aspect ratio dimensions in pixels. Check 1920×1080 (Full HD 1080p), 1280×720, 2560×1440, and 3840×2160 sizes with exact math and rounding.";
 
 const SIXTEEN_NINE_FAQS: readonly { question: string; answer: string }[] = [
   {
@@ -31,6 +34,16 @@ const SIXTEEN_NINE_FAQS: readonly { question: string; answer: string }[] = [
     question: "Does a 16:9 screen's size in inches depend on its resolution?",
     answer:
       "No. A 27-inch 16:9 panel has the same physical width and height at 1920 × 1080 or 3840 × 2160. Resolution changes pixel density, not the shape or size of the panel.",
+  },
+  {
+    question: "What aspect ratio is 1920 × 1080?",
+    answer:
+      "1920 × 1080 is an exact 16:9 widescreen aspect ratio (about 1.78:1). Dividing both dimensions by their greatest common divisor (120) gives 16 and 9, for 2,073,600 total pixels (2.07 megapixels).",
+  },
+  {
+    question: "How big is 1920 × 1080 in inches at 300 DPI?",
+    answer:
+      "At 300 DPI, a 1920 × 1080 image prints at 6.40 × 3.60 inches (16.26 × 9.14 cm). At 150 DPI for larger viewing distances, the same pixel dimensions print at 12.80 × 7.20 inches.",
   },
 ];
 
@@ -88,7 +101,7 @@ const SIXTEEN_NINE_RELATED_TOOLS = [
 
 export const Route = createFileRoute("/16-9-aspect-ratio-calculator")({
   head: () => ({
-    scripts: seoScripts(TITLE, DESCRIPTION, PATH, true, "2026-11-29", SIXTEEN_NINE_FAQS),
+    scripts: seoScripts(TITLE, DESCRIPTION, PATH, true, "2026-12-05", SIXTEEN_NINE_FAQS),
     meta: previewSeoMeta(TITLE, DESCRIPTION, PATH),
     links: seoLinks(PATH),
     styles: [{ children: SIXTEEN_NINE_CALC_SCOPE_CSS }],
@@ -97,6 +110,17 @@ export const Route = createFileRoute("/16-9-aspect-ratio-calculator")({
 });
 
 function SixteenNinePage() {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopySize = async (value: string) => {
+    if (await copyTextSafe(value)) {
+      setCopiedKey(value);
+      window.setTimeout(() => {
+        setCopiedKey(current => (current === value ? null : current));
+      }, 1500);
+    }
+  };
+
   return (
     <V3PageShell
       title="16:9 Aspect Ratio Calculator"
@@ -107,12 +131,104 @@ function SixteenNinePage() {
           </>
         ),
         description:
-          "Enter a known width or height to solve exact 16:9 widescreen pixel dimensions for HD, Full HD, QHD, and 4K.",
+          "Enter a known width or height to solve exact 16:9 widescreen pixel dimensions for 1920 × 1080 (Full HD), 720p, 1440p, and 4K.",
       }}
     >
       <div data-scope="sixteen-nine-calc">
         <AspectRatioCalculatorV2 variant="16:9" />
       </div>
+
+      <section
+        className="mt-12 space-y-4"
+        aria-labelledby="1920x1080-aspect-ratio"
+        data-testid="full-hd-1920x1080-section"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="1920x1080-aspect-ratio" className="font-display text-2xl font-bold">
+            1920 × 1080 aspect ratio (Full HD 1080p)
+          </h2>
+          <span className="num rounded-md border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
+            1920 ÷ 120 : 1080 ÷ 120 = 16:9
+          </span>
+        </div>
+        <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
+          <strong className="font-semibold text-foreground">1920 × 1080</strong> is an exact{" "}
+          <strong className="font-semibold text-foreground">16:9</strong> widescreen resolution
+          (decimal ≈ 1.78:1). Its greatest common divisor is 120, giving 16 units of width for
+          every 9 units of height. Flipping the dimensions to 1080 × 1920 produces the vertical
+          9:16 inverse used by Shorts, Reels, and TikTok — compare how 16:9 and 9:16 frames fit in
+          the{" "}
+          <Link to="/video-aspect-ratio" className={proseLinkClass}>
+            video aspect ratio simulator
+          </Link>
+          .
+        </p>
+
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border bg-card p-4">
+            <dt className="text-xs font-medium text-muted-foreground">Exact ratio</dt>
+            <dd className="num mt-1 text-xl font-bold text-foreground">16:9</dd>
+            <p className="mt-0.5 text-xs text-muted-foreground">Decimal ≈ 1.78:1 (GCD 120)</p>
+          </div>
+          <div className="rounded-xl border bg-card p-4">
+            <dt className="text-xs font-medium text-muted-foreground">Total pixels</dt>
+            <dd className="num mt-1 text-xl font-bold text-foreground">2,073,600 px</dd>
+            <p className="mt-0.5 text-xs text-muted-foreground">2.07 megapixels (Full HD)</p>
+          </div>
+          <div className="rounded-xl border bg-card p-4">
+            <dt className="text-xs font-medium text-muted-foreground">Codec block fit</dt>
+            <dd className="num mt-1 text-xl font-bold text-foreground">÷16 / ÷8</dd>
+            <p className="mt-0.5 text-xs text-muted-foreground">1920 ÷ 16 exact; 1080 coded as 1088</p>
+          </div>
+          <div className="rounded-xl border bg-card p-4">
+            <dt className="text-xs font-medium text-muted-foreground">Print at 300 DPI</dt>
+            <dd className="num mt-1 text-xl font-bold text-foreground">6.40 × 3.60 in</dd>
+            <p className="mt-0.5 text-xs text-muted-foreground">16.26 × 9.14 cm (12.8 × 7.2 in @ 150)</p>
+          </div>
+        </dl>
+
+        <div className={tableWrapClass} tabIndex={0} role="region" aria-label="1920 × 1080 scaled equivalents">
+          <table className="v3-table">
+            <thead>
+              <tr>
+                <th scope="col" className="whitespace-nowrap">Scale vs 1080p</th>
+                <th scope="col" className="whitespace-nowrap">Standard</th>
+                <th scope="col" className="whitespace-nowrap">Dimensions (px)</th>
+                <th scope="col" className="whitespace-nowrap">300 DPI print</th>
+                <th scope="col" className="whitespace-nowrap">Typical use</th>
+                <th scope="col" className="whitespace-nowrap text-right">Copy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {FULL_HD_SCALE_ROWS.map(row => {
+                const isCopied = copiedKey === row.copyText;
+                return (
+                  <tr key={row.resolution}>
+                    <td className="num whitespace-nowrap font-medium text-foreground">{row.scaleLabel}</td>
+                    <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left font-medium text-foreground">
+                      {row.standard}
+                    </th>
+                    <td className="num whitespace-nowrap font-semibold text-foreground">{row.resolution}</td>
+                    <td className="num whitespace-nowrap">{row.print300DpiIn}</td>
+                    <td className="text-muted-foreground">{row.useCase}</td>
+                    <td className="whitespace-nowrap text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleCopySize(row.copyText)}
+                        aria-label={`Copy ${row.copyText}`}
+                        className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        {isCopied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {isCopied ? "Copied" : "Copy"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section className="mt-12 space-y-4" aria-labelledby="sixteen-nine-table">
         <h2 id="sixteen-nine-table" className="font-display text-2xl font-bold">
@@ -284,31 +400,10 @@ function SixteenNinePage() {
 
       <section className="mt-12 space-y-4" aria-labelledby="sixteen-nine-questions">
         <h2 id="sixteen-nine-questions" className="font-display text-2xl font-bold">
-          16:9 screen size questions
+          16:9 &amp; 1920 × 1080 questions
         </h2>
         <div className="max-w-3xl">
-          {[
-            {
-              question: "How wide and tall is a 27-inch 16:9 monitor?",
-              answer:
-                "A 27-inch 16:9 screen is about 23.53 in wide and 13.24 in tall (59.8 × 33.6 cm). These figures cover the visible panel only, worked out from the diagonal; bezels and stands add to the outside size.",
-            },
-            {
-              question: "How big is a 120-inch 16:9 projector screen?",
-              answer:
-                "A 120-inch 16:9 image is about 104.59 in wide and 58.83 in tall (265.7 × 149.4 cm). A 100-inch image is about 87.16 × 49.03 in (221.4 × 124.5 cm).",
-            },
-            {
-              question: "How do I calculate 16:9 width and height from a diagonal?",
-              answer:
-                "Multiply the diagonal by 16 ÷ √337 for the width and by 9 ÷ √337 for the height, where √337 ≈ 18.3576 comes from 16² + 9². That is about 0.8716 and 0.4903 of the diagonal. Multiply inches by 2.54 for centimetres.",
-            },
-            {
-              question: "Does a 16:9 screen's size in inches depend on its resolution?",
-              answer:
-                "No. A 27-inch 16:9 panel has the same physical width and height at 1920 × 1080 or 3840 × 2160. Resolution changes pixel density, not the shape or size of the panel.",
-            },
-          ].map(q => (
+          {SIXTEEN_NINE_FAQS.map(q => (
             <details key={q.question} className="border-b py-4">
               <summary className="cursor-pointer text-sm font-semibold leading-6">{q.question}</summary>
               <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{q.answer}</p>

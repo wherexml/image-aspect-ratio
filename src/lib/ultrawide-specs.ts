@@ -166,3 +166,46 @@ export const PROPORTION_STRIP: readonly ProportionStripEntry[] = STRIP_INPUTS.ma
 export const UWQHD_EXTRA_WIDTH_VS_STRICT = formatExact(
   sub(frac(3440n), solve(TWENTY_ONE, NINE, frac(1440n), "width")),
 );
+
+export type TwentyOneNineQuickSize = {
+  width: number;
+  height: number;
+  resolution: string;
+  copyText: string;
+  exactRatio: string;
+  decimalRatio: string;
+  megapixels: string;
+  category: string;
+  useCase: string;
+};
+
+const TWENTY_ONE_NINE_QUICK_INPUTS: readonly {
+  width: number;
+  height: number;
+  category: string;
+  useCase: string;
+}[] = [
+  { width: 1920, height: 810, category: "Cinema 1080p", useCase: "Widescreen web video & 21:9 trailers" },
+  { width: 2520, height: 1080, category: "Strict 21:9 (1080p)", useCase: "Exact 7:3 mathematical 21:9 at 1080 px high" },
+  { width: 2560, height: 1080, category: "UW-FHD (29\")", useCase: "Standard 1080p ultrawide desktop monitors" },
+  { width: 3360, height: 1440, category: "Strict 21:9 (1440p)", useCase: "Exact 7:3 mathematical 21:9 at 1440 px high" },
+  { width: 3440, height: 1440, category: "UWQHD (34\")", useCase: "Most popular 34-inch curved ultrawide displays" },
+  { width: 3840, height: 1600, category: "UW-QHD+ (38\")", useCase: "38-inch productivity & color-grading panels" },
+  { width: 3840, height: 1620, category: "4K 21:9 Cinema", useCase: "YouTube 4K ultrawide & 64:27 cinema exports" },
+  { width: 5120, height: 2160, category: "5K2K WUHD (40\")", useCase: "HiDPI 40-inch ultrawide monitors & 5K mastering" },
+];
+
+/** Copy-ready 21:9 & ultrawide pixel sizes derived with exact BigInt ratios. */
+export const TWENTY_ONE_NINE_QUICK_SIZES: readonly TwentyOneNineQuickSize[] = TWENTY_ONE_NINE_QUICK_INPUTS.map(item => {
+  const w = BigInt(item.width);
+  const h = BigInt(item.height);
+  const ratio = div(frac(w), frac(h));
+  return {
+    ...item,
+    resolution: `${w} × ${h}`,
+    copyText: `${w} × ${h}`,
+    exactRatio: ratioString(w, h),
+    decimalRatio: `${formatFixed(ratio, 2)}:1`,
+    megapixels: `${formatFixed(frac(w * h, 1_000_000n), 2)} MP`,
+  };
+});

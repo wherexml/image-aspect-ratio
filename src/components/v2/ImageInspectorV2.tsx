@@ -19,7 +19,7 @@ import {
 import { ArrowUpRight, Check, Copy, ImagePlus, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ERR_BYTES, ERR_PIXELS, ERR_READ, isCandidateType } from "@/lib/image-input";
-import { fmtInt, frac, roundFrac, simplifyRatio, type Frac } from "@/lib/ratio";
+import { approxNumber, fmtInt, frac, isInteger, parsePositive, roundFrac, simplifyRatio, type Frac } from "@/lib/ratio";
 import { matchImageRatio } from "@/lib/image-ratio-match";
 import { loadSamplePhotoFile } from "@/lib/sample-photo";
 import { INPUT_MAX_BYTES, INPUT_MAX_PIXELS } from "@/lib/square";
@@ -111,11 +111,83 @@ export function ImageInspectorV2({
   const generationRef = useRef(0);
 
   const [photo, setPhoto] = useState<InspectedPhoto | null>(null);
+  const [manualW, setManualW] = useState("");
+  const [manualH, setManualH] = useState("");
   const [fit, setFit] = useState<FitMode>("contain");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const tracking = useToolTracking("image", "ratio", null);
+
+  const parsedManualW = useMemo(
+    () => (photo ? null : manualW.trim() === "" ? null : parsePositive(manualW)),
+    [photo, manualW],
+  );
+  const parsedManualH = useMemo(
+    () => (photo ? null : manualH.trim() === "" ? null : parsePositive(manualH)),
+    [photo, manualH],
+  );
+  const manualWidthInvalid = Boolean(!photo && parsedManualW && !parsedManualW.ok);
+  const manualHeightInvalid = Boolean(!photo && parsedManualH && !parsedManualH.ok);
+
+  const inspection = useMemo(() => {
+    if (photo) {
+      const rw = frac(BigInt(photo.width));
+      const rh = frac(BigInt(photo.height));
+      const [a, b] = simplifyRatio(rw, rh);
+      const orientation =
+        photo.width === photo.height ? "Square" : photo.width > photo.height ? "Landscape" : "Portrait";
+      const mp = (photo.width * photo.height) / 1_000_000;
+      return {
+        source: "photo" as const,
+        rw,
+        rh,
+        widthNum: photo.width,
+        heightNum: photo.height,
+        exactRatio: `${a}:${b}`,
+        decimalText: compactRatioDecimal({ n: a, d: b }),
+        ratioFloat: photo.width / photo.height,
+        match: matchImageRatio(photo.width, photo.height),
+        orientation,
+        megapixelsText: mp >= 0.1 ? `${mp.toFixed(2)} MP` : `${(mp * 1000).toFixed(0)} KP`,
+        dimensionsText: `${fmtInt(BigInt(photo.width))} × ${fmtInt(BigInt(photo.height))} px`,
+      };
+    }
+
+    if (!parsedManualW?.ok || !parsedManualH?.ok) return null;
+    const rw = parsedManualW.value;
+    const rh = parsedManualH.value;
+    const [a, b] = simplifyRatio(rw, rh);
+    const widthNum = approxNumber(rw);
+    const heightNum = approxNumber(rh);
+    if (!Number.isFinite(widthNum) || !Number.isFinite(heightNum) || widthNum <= 0 || heightNum <= 0) {
+      return null;
+    }
+    const orientation =
+      rw.n * rh.d === rh.n * rw.d ? "Square" : rw.n * rh.d > rh.n * rw.d ? "Landscape" : "Portrait";
+    const mp = (widthNum * heightNum) / 1_000_000;
+    const exactIntMatch =
+      isInteger(rw) && isInteger(rh) && widthNum <= 1_000_000 && heightNum <= 1_000_000
+        ? matchImageRatio(Math.round(widthNum), Math.round(heightNum))
+        : null;
+    return {
+      source: "manual" as const,
+      rw,
+      rh,
+      widthNum,
+      heightNum,
+      exactRatio: `${a}:${b}`,
+      decimalText: compactRatioDecimal({ n: a, d: b }),
+      ratioFloat: widthNum / heightNum,
+      match: exactIntMatch,
+      orientation,
+      megapixelsText: mp >= 0.1 ? `${mp.toFixed(2)} MP` : `${(mp * 1000).toFixed(0)} KP`,
+      dimensionsText: `${manualW.trim()} × ${manualH.trim()} px`,
+    };
+  }, [photo, parsedManualW, parsedManualH, manualW, manualH]);
+
+  const manualSignature =
+    !photo && inspection ? `manual:${inspection.exactRatio}:${manualW.trim()}x${manualH.trim()}` : null;
+  const tracking = useToolTracking("image", "ratio", manualSignature);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
 
@@ -166,6 +238,8 @@ export function ImageInspectorV2({
           width: w,
           height: h,
         });
+        setManualW(String(w));
+        setManualH(String(h));
         trackingRef.current.imageRead(`${w}x${h}:${file.size}`);
       } catch (e) {
         URL.revokeObjectURL(nextUrl);
@@ -208,10 +282,40 @@ export function ImageInspectorV2({
     lastFileRef.current = null;
     fileController.clear();
     setPhoto(null);
+    setManualW("");
+    setManualH("");
     setBusy(false);
     setError(null);
     setCopied(false);
+    trackingRef.current.cancel();
   }, [fileController]);
+
+  const handleManualDimensionChange = useCallback(
+    (side: "width" | "height", nextVal: string) => {
+      setCopied(false);
+      setError(null);
+      const nextW = side === "width" ? nextVal : photo ? String(photo.width) : manualW;
+      const nextH = side === "height" ? nextVal : photo ? String(photo.height) : manualH;
+      if (photo) {
+        generationRef.current++;
+        if (currentUrlRef.current) {
+          URL.revokeObjectURL(currentUrlRef.current);
+          currentUrlRef.current = null;
+        }
+        lastFileRef.current = null;
+        fileController.clear();
+        setPhoto(null);
+      }
+      setManualW(nextW);
+      setManualH(nextH);
+      if (nextW.trim() === "" && nextH.trim() === "") {
+        trackingRef.current.cancel();
+      } else {
+        trackingRef.current.changed();
+      }
+    },
+    [photo, manualW, manualH, fileController],
+  );
 
   const handleHandoffClick = useCallback(
     (
@@ -234,27 +338,6 @@ export function ImageInspectorV2({
     [onNavigate],
   );
 
-  const inspection = useMemo(() => {
-    if (!photo) return null;
-    const rw = frac(BigInt(photo.width));
-    const rh = frac(BigInt(photo.height));
-    const [a, b] = simplifyRatio(rw, rh);
-    const orientation =
-      photo.width === photo.height ? "Square" : photo.width > photo.height ? "Landscape" : "Portrait";
-    const mp = (photo.width * photo.height) / 1_000_000;
-    return {
-      rw,
-      rh,
-      exactRatio: `${a}:${b}`,
-      decimalText: compactRatioDecimal({ n: a, d: b }),
-      ratioFloat: photo.width / photo.height,
-      match: matchImageRatio(photo.width, photo.height),
-      orientation,
-      megapixelsText: mp >= 0.1 ? `${mp.toFixed(2)} MP` : `${(mp * 1000).toFixed(0)} KP`,
-      dimensionsText: `${fmtInt(BigInt(photo.width))} × ${fmtInt(BigInt(photo.height))} px`,
-    };
-  }, [photo]);
-
   const handleCopyRatio = useCallback(async () => {
     if (!inspection) return;
     if (await copyTextSafe(inspection.exactRatio)) {
@@ -266,9 +349,9 @@ export function ImageInspectorV2({
   }, [inspection]);
 
   return (
-    <section aria-labelledby="v2-media-heading" className="mt-8 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="v2-media-heading" className="font-display text-2xl font-bold tracking-tight">
+    <section aria-labelledby="v2-media-heading" className="mt-4 space-y-4 sm:mt-8 sm:space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <h2 id="v2-media-heading" className="font-display text-lg font-bold tracking-tight sm:text-2xl">
           Check image ratio
         </h2>
 
@@ -396,77 +479,107 @@ export function ImageInspectorV2({
         </p>
       )}
 
-      <div
-        className="grid grid-cols-2 items-end gap-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(17rem,1.15fr)]"
-        role="group"
-        aria-label="Source dimensions"
-      >
-        <Field className="v2-field">
-          <FieldLabel className="v2-field-label">Width (px)</FieldLabel>
-          <div className="v2-readout-group">
-            <Input
-              readOnly
-              value={photo ? String(photo.width) : ""}
-              placeholder="—"
-              className="v2-readout-input num"
-              data-testid="v2-readout-width"
-            />
-            <span className="v2-readout-unit num" aria-hidden="true">
-              px
-            </span>
-          </div>
-        </Field>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>
+            {photo
+              ? "Detected dimensions — edit width or height to test another size"
+              : "Or enter width & height directly to calculate ratio"}
+          </span>
+          <a
+            href={`${handoffPrefix}/calculator`}
+            className="inline-flex items-center gap-1 font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+            data-testid="v2-inspector-goto-calculator"
+          >
+            <span>Solve missing side</span>
+            <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+          </a>
+        </div>
 
-        <Field className="v2-field">
-          <FieldLabel className="v2-field-label">Height (px)</FieldLabel>
-          <div className="v2-readout-group">
-            <Input
-              readOnly
-              value={photo ? String(photo.height) : ""}
-              placeholder="—"
-              className="v2-readout-input num"
-              data-testid="v2-readout-height"
-            />
-            <span className="v2-readout-unit num" aria-hidden="true">
-              px
-            </span>
-          </div>
-        </Field>
-
-        <div className="col-span-2 flex items-end gap-2.5 sm:col-span-1">
-          <Field className="v2-field min-w-0 flex-1">
-            <FieldLabel className="v2-field-label">Exact ratio</FieldLabel>
-            <div className="v2-readout-group v2-readout-group--ratio">
+        <div
+          className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(17rem,1.15fr)] sm:gap-3.5"
+          role="group"
+          aria-label="Source dimensions"
+        >
+          <Field className="v2-field" invalid={manualWidthInvalid}>
+            <FieldLabel className="v2-field-label">Width (px)</FieldLabel>
+            <div className="v2-input-box h-[42px]">
               <Input
-                readOnly
-                value={inspection ? inspection.exactRatio : ""}
-                placeholder="—"
-                className="v2-readout-input v2-readout-input--ratio num"
-                data-testid="v2-inspector-ratio"
+                inputMode="decimal"
+                autoComplete="off"
+                value={photo ? String(photo.width) : manualW}
+                placeholder="1920"
+                aria-invalid={manualWidthInvalid}
+                onValueChange={val => handleManualDimensionChange("width", val)}
+                className="v2-input num"
+                data-testid="v2-readout-width"
               />
-              {inspection && (
-                <span className="v2-readout-unit num" aria-hidden="true">
-                  {inspection.decimalText}
-                </span>
-              )}
+              <span className="v2-readout-unit num" aria-hidden="true">
+                px
+              </span>
             </div>
           </Field>
 
-          <Button
-            disabled={!inspection || busy}
-            focusableWhenDisabled
-            onClick={() => void handleCopyRatio()}
-            className="v2-btn v2-btn--primary h-[42px] shrink-0 px-3.5"
-            data-testid="v2-inspector-copy"
-          >
-            {copied ? (
-              <Check aria-hidden="true" className="h-4 w-4" />
-            ) : (
-              <Copy aria-hidden="true" className="h-4 w-4" />
-            )}
-            <span>{copied ? "Copied" : "Copy ratio"}</span>
-          </Button>
+          <Field className="v2-field" invalid={manualHeightInvalid}>
+            <FieldLabel className="v2-field-label">Height (px)</FieldLabel>
+            <div className="v2-input-box h-[42px]">
+              <Input
+                inputMode="decimal"
+                autoComplete="off"
+                value={photo ? String(photo.height) : manualH}
+                placeholder="1080"
+                aria-invalid={manualHeightInvalid}
+                onValueChange={val => handleManualDimensionChange("height", val)}
+                className="v2-input num"
+                data-testid="v2-readout-height"
+              />
+              <span className="v2-readout-unit num" aria-hidden="true">
+                px
+              </span>
+            </div>
+          </Field>
+
+          <div className="col-span-2 flex items-end gap-2.5 sm:col-span-1">
+            <Field className="v2-field min-w-0 flex-1">
+              <FieldLabel className="v2-field-label">Exact ratio</FieldLabel>
+              <div className="v2-readout-group v2-readout-group--ratio">
+                <Input
+                  readOnly
+                  value={inspection ? inspection.exactRatio : ""}
+                  placeholder="—"
+                  className="v2-readout-input v2-readout-input--ratio num"
+                  data-testid="v2-inspector-ratio"
+                />
+                {inspection && (
+                  <span className="v2-readout-unit num" aria-hidden="true">
+                    {inspection.decimalText}
+                  </span>
+                )}
+              </div>
+            </Field>
+
+            <Button
+              disabled={!inspection || busy}
+              focusableWhenDisabled
+              onClick={() => void handleCopyRatio()}
+              className="v2-btn v2-btn--primary h-[42px] shrink-0 px-3.5"
+              data-testid="v2-inspector-copy"
+            >
+              {copied ? (
+                <Check aria-hidden="true" className="h-4 w-4" />
+              ) : (
+                <Copy aria-hidden="true" className="h-4 w-4" />
+              )}
+              <span>{copied ? "Copied" : "Copy ratio"}</span>
+            </Button>
+          </div>
         </div>
+
+        {(manualWidthInvalid || manualHeightInvalid) && (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            Enter positive numbers for width and height.
+          </p>
+        )}
       </div>
 
       {inspection?.match?.kind === "near" && (
@@ -594,13 +707,26 @@ export function ImageInspectorV2({
                       <div
                         aria-hidden="true"
                         className="v2-mp-placeholder"
-                        style={{
-                          width: `${(fit === "contain" ? target <= 1 : target >= 1) ? 100 : 100 / target}%`,
-                          height: `${(fit === "contain" ? target >= 1 : target <= 1) ? 100 : target * 100}%`,
-                        }}
+                        style={
+                          ratio !== null
+                            ? {
+                                width: `${cw}%`,
+                                height: `${ch}%`,
+                              }
+                            : {
+                                width: `${(fit === "contain" ? target <= 1 : target >= 1) ? 100 : 100 / target}%`,
+                                height: `${(fit === "contain" ? target >= 1 : target <= 1) ? 100 : target * 100}%`,
+                              }
+                        }
                         data-testid="v2-image-placeholder"
                       >
-                        <PlaceholderGlyph />
+                        {inspection ? (
+                          <span className="num rounded-md bg-background/85 px-1.5 py-0.5 text-[11px] font-bold text-foreground shadow-xs">
+                            {inspection.exactRatio}
+                          </span>
+                        ) : (
+                          <PlaceholderGlyph />
+                        )}
                       </div>
                     )}
 
@@ -626,6 +752,42 @@ export function ImageInspectorV2({
           );
         })}
       </div>
+
+      {!photo && inspection && (
+        <div className="v2-handoff-strip" data-testid="v2-inspector-manual-summary">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              <strong className="font-semibold text-foreground">{inspection.megapixelsText}</strong>
+              {" · "}
+              {inspection.orientation}
+              {" · Max crisp 300 DPI print: "}
+              <span className="num font-medium text-foreground">
+                {(inspection.widthNum / 300).toFixed(1)} × {(inspection.heightNum / 300).toFixed(1)} in
+              </span>{" "}
+              ({((inspection.widthNum / 300) * 2.54).toFixed(1)} ×{" "}
+              {((inspection.heightNum / 300) * 2.54).toFixed(1)} cm)
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={`${handoffPrefix}/calculator`}
+              className="v2-handoff-chip"
+              data-testid="v2-inspector-manual-calc"
+            >
+              <span>Solve missing side in Calculator</span>
+              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </a>
+            <Button
+              onClick={handleClear}
+              className="v2-btn v2-btn--ghost v2-btn--sm"
+              data-testid="v2-inspector-manual-clear"
+            >
+              <X aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Clear</span>
+            </Button>
+          </div>
+        </div>
+      )}
 
       {photo && (
         <div className="v2-handoff-strip">

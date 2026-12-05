@@ -141,3 +141,47 @@ const NEAR_SIXTEEN_NINE_INPUTS: readonly SixteenNineInput[] = [
 ];
 
 export const NEAR_SIXTEEN_NINE_SPECS: readonly NearSixteenNineSpec[] = NEAR_SIXTEEN_NINE_INPUTS.map(deriveNearSixteenNineSpec);
+
+export type FullHdScaleRow = {
+  scaleLabel: string;
+  standard: string;
+  width: number;
+  height: number;
+  resolution: string;
+  copyText: string;
+  megapixels: string;
+  print300DpiIn: string;
+  useCase: string;
+};
+
+const FULL_HD_SCALE_INPUTS: readonly {
+  scaleLabel: string;
+  standard: string;
+  width: number;
+  height: number;
+  useCase: string;
+}[] = [
+  { scaleLabel: "0.5×", standard: "qHD (540p)", width: 960, height: 540, useCase: "Lightweight web embeds & email banners" },
+  { scaleLabel: "0.67×", standard: "HD (720p)", width: 1280, height: 720, useCase: "YouTube thumbnails & fast streaming" },
+  { scaleLabel: "1×", standard: "Full HD (1080p)", width: 1920, height: 1080, useCase: "Standard video, decks & desktop displays" },
+  { scaleLabel: "1.33×", standard: "QHD (1440p)", width: 2560, height: 1440, useCase: "27-inch monitors & crisp UI captures" },
+  { scaleLabel: "2×", standard: "4K UHD (2160p)", width: 3840, height: 2160, useCase: "4K mastering, large TVs & crisp downscaling" },
+];
+
+/** Exact 16:9 scaled equivalents anchored to 1920 × 1080 (Full HD 1080p). */
+export const FULL_HD_SCALE_ROWS: readonly FullHdScaleRow[] = FULL_HD_SCALE_INPUTS.map(row => {
+  const spec = deriveSixteenNineSpec({ width: row.width, height: row.height, standard: row.standard });
+  const wIn = formatFixed(frac(BigInt(row.width), 300n), 2);
+  const hIn = formatFixed(frac(BigInt(row.height), 300n), 2);
+  return {
+    scaleLabel: row.scaleLabel,
+    standard: row.standard,
+    width: row.width,
+    height: row.height,
+    resolution: spec.resolution,
+    copyText: `${row.width} × ${row.height}`,
+    megapixels: `${spec.megapixels} MP`,
+    print300DpiIn: `${wIn} × ${hIn} in`,
+    useCase: row.useCase,
+  };
+});

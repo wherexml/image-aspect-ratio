@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { ThemeControl } from "@/components/ThemeControl";
+import { GuideRatioCalculator } from "@/components/v3/GuideRatioCalculator";
 import { previewSeoMeta, seoLinks, seoScripts } from "@/lib/seo";
 import guide from "@/content/aspect-ratio-guide.json";
 import { GUIDE_FAQS } from "@/content/guide-faqs";
@@ -10,10 +11,40 @@ import shapes from "../../public/illustrations/aspect-ratio-shapes.svg?raw";
 import fit from "../../public/illustrations/aspect-ratio-fit.svg?raw";
 import "./what-is-aspect-ratio.css";
 
-const TITLE = "What Is Aspect Ratio? A Visual Guide with Examples";
+const TITLE = "What Is Aspect Ratio & How to Calculate It (Examples)";
 const DESCRIPTION =
-  "Learn what aspect ratio means, how to calculate it, and compare 16:9, 4:3, crop, pad, and stretch — plus inspect any local photo in browser with zero upload.";
-const UPDATED = "2026-11-30";
+  "Learn what aspect ratio is and how to calculate the aspect ratio of an image with step-by-step GCD formulas, 3 worked examples, and an interactive calculator.";
+const UPDATED = "2026-12-05";
+
+const WORKED_EXAMPLES = [
+  {
+    title: "Full HD video or slide",
+    pixels: "1920 × 1080 px",
+    gcd: "120",
+    mathW: "1920 ÷ 120 = 16",
+    mathH: "1080 ÷ 120 = 9",
+    ratio: "16:9",
+    decimal: "1.78:1",
+  },
+  {
+    title: "Instagram portrait photo",
+    pixels: "1080 × 1350 px",
+    gcd: "270",
+    mathW: "1080 ÷ 270 = 4",
+    mathH: "1350 ÷ 270 = 5",
+    ratio: "4:5",
+    decimal: "0.8:1",
+  },
+  {
+    title: "12 MP phone camera photo",
+    pixels: "4032 × 3024 px",
+    gcd: "1,008",
+    mathW: "4032 ÷ 1008 = 4",
+    mathH: "3024 ÷ 1008 = 3",
+    ratio: "4:3",
+    decimal: "1.33:1",
+  },
+] as const;
 
 export const Route = createFileRoute("/what-is-aspect-ratio")({
   component: AspectRatioGuide,
@@ -102,15 +133,48 @@ function AspectRatioGuide() {
                   </table>
                 </div>
               </>}
-              {section.id === "calculate-aspect-ratio" && <div className="ratio-guide-equation" aria-label="Example: at 16 to 9, 1200 pixels wide gives 675 pixels high"><span>16:9</span><code>1200 × 9 ÷ 16 = 675 px</code></div>}
+              {section.id === "calculate-aspect-ratio" && (
+                <>
+                  <div className="ratio-guide-equation" aria-label="Example: at 16 to 9, 1200 pixels wide gives 675 pixels high">
+                    <span>16:9</span>
+                    <code>1200 × 9 ÷ 16 = 675 px</code>
+                  </div>
+                  <h3 id="worked-examples">3 worked examples (step-by-step GCD)</h3>
+                  <ol className="ratio-guide-examples" data-testid="guide-worked-examples">
+                    {WORKED_EXAMPLES.map(example => (
+                      <li key={example.pixels} className="ratio-guide-example-card">
+                        <div className="ratio-guide-example-top">
+                          <span>{example.title}</span>
+                          <strong className="num">{example.ratio}</strong>
+                        </div>
+                        <p className="ratio-guide-example-meta num">
+                          {example.pixels} · GCD = {example.gcd} · {example.decimal}
+                        </p>
+                        <code className="ratio-guide-example-math">
+                          {example.mathW}
+                          <br />
+                          {example.mathH}
+                        </code>
+                      </li>
+                    ))}
+                  </ol>
+                  <GuideRatioCalculator />
+                </>
+              )}
               {sectionSources[section.id] && <a className="ratio-guide-source" href={sources[sectionSources[section.id]!].url}>{sources[sectionSources[section.id]!].title} <ArrowUpRight size={13} aria-hidden /></a>}
               {section.id === "calculate-aspect-ratio" && (
                 <>
                   <Link className="ratio-guide-related" to="/exact-fractions-vs-rounded-pixels">Why 1366 × 768 isn't exactly 16:9 <ArrowUpRight size={15} aria-hidden /></Link>
-                  <Link className="ratio-guide-related" to="/calculator">Try the aspect ratio calculator <ArrowUpRight size={15} aria-hidden /></Link>
+                  <Link className="ratio-guide-related" to="/calculator">Open the full-screen aspect ratio calculator <ArrowUpRight size={15} aria-hidden /></Link>
                 </>
               )}
-              {section.id === "common-ratios" && <Link className="ratio-guide-related" to="/ultrawide-aspect-ratio-calculator">Check an ultrawide ratio <ArrowUpRight size={15} aria-hidden /></Link>}
+              {section.id === "common-ratios" && (
+                <>
+                  <Link className="ratio-guide-related" to="/16-9-aspect-ratio-calculator">Calculate 16:9 &amp; 1920 × 1080 pixel dimensions <ArrowUpRight size={15} aria-hidden /></Link>
+                  <Link className="ratio-guide-related" to="/ultrawide-aspect-ratio-calculator">Check 21:9 &amp; ultrawide monitor ratios <ArrowUpRight size={15} aria-hidden /></Link>
+                  <Link className="ratio-guide-related" to="/video-aspect-ratio">Compare 16:9 vs 9:16 video aspect ratios <ArrowUpRight size={15} aria-hidden /></Link>
+                </>
+              )}
               {section.id === "crop-fit-stretch" && <Link className="ratio-guide-related" to="/make-image-square">Make an image square with padding or crop <ArrowUpRight size={15} aria-hidden /></Link>}
               {section.id === "choosing-a-ratio" && <>
                 <Link className="ratio-guide-related" to="/">Check a photo and preview its fit <ArrowUpRight size={15} aria-hidden /></Link>
