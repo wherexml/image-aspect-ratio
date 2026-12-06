@@ -1,5 +1,16 @@
 # Cloudflare deployment
 
+## Unified Figma-style keyboard shortcuts release — 2026-12-06
+
+- **Released version**: `d021bd75-60ef-4d3c-ae0d-0cc23340ca62` (100% traffic at `2026-12-06T10:29:56Z` / `18:29 BJT`).
+- **Source commit**: `22603c7` (`main`, clean working tree, pushed to `origin/main`).
+- **Prior active & safe rollback version**: `1740ff02-b3d6-49a3-83c4-05aa73a5d669`.
+- **Scope**:
+  - Unified shortcut core & shell (`src/lib/keyboard-shortcuts.ts`, `src/components/v3/ShortcutShell.tsx`, `src/styles.css`, `src/routes/__root.tsx`, `src/components/v3/V3PageShell.tsx`): SSR-safe macOS/Windows keycap formatting, IME/input/popup/roving-focus/text-selection guards, desktop-only (`hidden sm:contents`) header `Keyboard` icon trigger, `?` / `⌘/` 2-column Shortcut Help dialog, and reversible Undo Remove toast (`⌘Z` / `Ctrl+Z`).
+  - Phase 1 & Phase 2 tool integration across all 12 image tool routes: `ImageInspectorV2` (`/`), `StudioFrameEditorV2` (`/change-image-aspect-ratio`, `/make-image-square`, `/fit-photo-to-instagram`), `ScreenshotStudio` (`/screenshot-beautifier`, `/annotate-screenshot`, `/blur-screenshot`, with Scheme A delete guard prioritizing active annotation/selection before image removal), shared `useLocalToolImage` (immediate `URL.revokeObjectURL` on clear with `File`-backed undo restoration) + `V3ToolFileBar` hover hints, and all 5 V3 tools (`ImagePaddingEditorV3`, `RoundCornersEditorV3`, `InstagramGridSplitterV3`, `OgSafeZonePreviewerV3`, `SafeZoneCheckerV3`), with synced below-the-fold `V3Editorial` shortcut strips and 12 unit/component tests (`src/test/keyboard-shortcuts.test.tsx`).
+  - Preserved the 30-day SEO freeze (through `2026-12-24`): zero changes to frozen `/` or `/calculator` URL, `<title>`, `<h1>`, hero/above-the-fold primary intent, or the 28-page `sitemap.xml` (`src/routes/index.tsx` updated only the below-the-fold `V3Editorial` shortcuts strip).
+- **Live verification**: `npx tsc --noEmit` (0 errors) and `npm test` (24 files, 341/341 tests) passed before deploy; `python3 scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed 36/36; `GET /_geo/script.js` (`200`, 5,949 bytes), `GET /yub8zwt6y237ca1wybrfked1jnptbhv5.txt` (`200`, 33 bytes), `GET /llms.txt` (`200`, 7,436 bytes), and `GET /` `Cache-Control: public, max-age=0, must-revalidate` passed; live Ego Lite browser smoke verification on `/`, `/screenshot-beautifier`, and `/add-padding-to-image` (`?analytics_test=1`) confirmed header trigger, `?` help dialog (`clipped: false`), `⌘O` upload, `Backspace` + `⌘Z` undo restoration, 390×844 single-row `53 px` mobile header (trigger hidden, `0 px` overflow), and zero console/page/HTTP>=400 errors.
+
 ## P0 UX, mobile header, Track A ratio upgrades & GEO logging release — 2026-12-05
 
 - **Released version**: `1740ff02-b3d6-49a3-83c4-05aa73a5d669` (100% traffic at `2026-12-05T04:40Z` / `12:40 BJT`).
