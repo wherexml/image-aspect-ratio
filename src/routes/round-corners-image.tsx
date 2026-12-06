@@ -132,6 +132,19 @@ function RoundCornersImagePage() {
           heading: "Bake Clean Rounded Corners Into PNGs for Slides, Docs & Emails",
           lead: "Sharp 90-degree image corners look harsh inside modern slide decks, email campaigns, and Markdown READMEs where CSS styling isn’t available. Apply pixel-accurate corner rounding or circular avatar masks locally and export a crisp transparent PNG.",
         }}
+        shortcuts={{
+          heading: "Editor Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Choose / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste image" },
+            { keys: ["⌫ / Del"], action: "Remove (undoable)" },
+            { keys: ["[", "]"], action: "Adjust radius" },
+            { keys: ["M"], action: "Rounded / Circle" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download PNG" },
+            { keys: ["⇧⌘/Ctrl", "C"], action: "Copy PNG" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Round Image Corners With a Transparent Background",
           steps: STEPS,

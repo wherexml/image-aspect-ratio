@@ -138,14 +138,14 @@ function AnnotateScreenshotV3Page() {
         shortcuts={{
           heading: "Markup Shortcuts",
           items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Open / replace" },
             { keys: ["⌘/Ctrl", "V"], action: "Paste capture" },
-            { keys: ["A"], action: "Curved arrow" },
-            { keys: ["N"], action: "Step badge" },
-            { keys: ["T"], action: "Text label" },
-            { keys: ["P"], action: "Freehand pen" },
-            { keys: ["R"], action: "Outline box" },
-            { keys: ["H"], action: "Highlighter" },
-            { keys: ["B"], action: "Blur redact" },
+            { keys: ["⌘/Ctrl", "⌫"], action: "Clear image" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download" },
+            { keys: ["⇧⌘/Ctrl", "C"], action: "Copy PNG" },
+            { keys: ["A / N / T / P"], action: "Arrow, Step, Text, Pen" },
+            { keys: ["⌘/Ctrl", "\\"], action: "Toggle sidebar" },
+            { keys: ["?"], action: "All shortcuts" },
           ],
         }}
         howTo={{

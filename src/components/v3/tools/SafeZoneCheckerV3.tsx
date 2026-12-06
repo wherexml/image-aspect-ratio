@@ -16,7 +16,14 @@ import {
 } from "@ui-sdk/react/slider";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { Download, Eye, ImagePlus, Layers } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { V3ToolFileBar } from "./V3ToolFileBar";
 import {
@@ -274,10 +281,17 @@ function drawSafeZoneOverlay(
 }
 
 export function SafeZoneCheckerV3() {
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const sampleLoadingRef = useRef(false);
   const autoDemoLoadingRef = useRef(false);
   const userActedRef = useRef(false);
   const [isDemoSample, setIsDemoSample] = useState<boolean>(false);
+  const undoClearRef = useRef<{
+    file: File;
+    isDemoSample: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const tracking = useToolTracking("safe_zone", "frame", null);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
@@ -293,6 +307,11 @@ export function SafeZoneCheckerV3() {
       if (!isAutoDemo) {
         trackingRef.current.imageRead(`${img.width}x${img.height}`);
       }
+      if (undoClearRef.current) {
+        if (undoClearRef.current.timer !== null) clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
+      }
+      dismissToast();
     },
     () => {
       if (!autoDemoLoadingRef.current) {
@@ -403,6 +422,15 @@ export function SafeZoneCheckerV3() {
     }
   }
 
+  useEffect(() => {
+    return () => {
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
+      }
+    };
+  }, []);
+
   async function handleDownloadAnnotatedFrame() {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -412,6 +440,209 @@ export function SafeZoneCheckerV3() {
       trackingRef.current.imageExport("annotated");
     }
   }
+
+  function restoreCleared() {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    dismissToast();
+    sampleLoadingRef.current = snap.isDemoSample;
+    autoDemoLoadingRef.current = true;
+    void readFile(snap.file);
+  }
+
+  const restoreClearedRef = useRef(restoreCleared);
+  restoreClearedRef.current = restoreCleared;
+
+  function handleClear() {
+    const currentFile = loaded?.file ?? null;
+    const wasDemo = isDemoSample;
+    userActedRef.current = true;
+    setIsDemoSample(false);
+    clearImage();
+    if (currentFile) {
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+      }
+      const timer = setTimeout(() => {
+        undoClearRef.current = null;
+      }, 10_000);
+      undoClearRef.current = { file: currentFile, isDemoSample: wasDemo, timer };
+      showToast({
+        message: "Image removed",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedRef.current(),
+        durationMs: 8000,
+      });
+    }
+  }
+
+  function selectPlatform(id: SafeZonePlatformId) {
+    trackingRef.current.preset(id);
+    setPlatform(id);
+  }
+
+  const safeZoneShortcuts: ToolShortcutDef[] = [
+    {
+      id: "open-image",
+      group: "file",
+      label: "Upload or replace 9:16 frame",
+      combo: { key: "o", mod: true },
+      aliases: [{ key: "k", mod: true, shift: true }],
+      extraCombos: [{ key: "k", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => !reading,
+      handler: () => {
+        fileInputRef.current?.click();
+      },
+    },
+    {
+      id: "remove-image",
+      group: "file",
+      label: "Remove image",
+      combo: { key: "backspace" },
+      aliases: [{ key: "backspace", mod: true }],
+      extraCombos: [
+        { key: "delete" },
+        { key: "backspace", mod: true },
+        { key: "delete", mod: true },
+      ],
+      when: () => Boolean(loaded && !reading),
+      handler: () => {
+        handleClear();
+      },
+    },
+    {
+      id: "undo-remove",
+      group: "file",
+      label: "Undo remove",
+      combo: { key: "z", mod: true },
+      when: () => Boolean(!loaded && undoClearRef.current),
+      handler: () => {
+        restoreCleared();
+      },
+    },
+    {
+      id: "platform-reels",
+      group: "canvas",
+      label: "Instagram Reels",
+      combo: { key: "1" },
+      hiddenInHelp: true,
+      handler: () => selectPlatform("reels"),
+    },
+    {
+      id: "platform-tiktok",
+      group: "canvas",
+      label: "TikTok",
+      combo: { key: "2" },
+      hiddenInHelp: true,
+      handler: () => selectPlatform("tiktok"),
+    },
+    {
+      id: "platform-shorts",
+      group: "canvas",
+      label: "YouTube Shorts",
+      combo: { key: "3" },
+      hiddenInHelp: true,
+      handler: () => selectPlatform("shorts"),
+    },
+    {
+      id: "platform-universal",
+      group: "canvas",
+      label: "Universal",
+      combo: { key: "4" },
+      hiddenInHelp: true,
+      handler: () => selectPlatform("universal"),
+    },
+    {
+      id: "toggle-fit",
+      group: "canvas",
+      label: "Toggle Fill / Fit",
+      combo: { key: "f" },
+      when: () => Boolean(loaded),
+      handler: () => {
+        setFitMode(prev => (prev === "cover" ? "contain" : "cover"));
+      },
+    },
+    {
+      id: "toggle-mock-ui",
+      group: "canvas",
+      label: "Toggle app UI & caption overlay",
+      combo: { key: "g" },
+      aliases: [{ key: ";", mod: true }],
+      extraCombos: [{ key: ";", mod: true }],
+      handler: () => {
+        setShowMockUi(prev => {
+          const next = !prev;
+          showToast({ message: next ? "App UI overlay shown" : "App UI overlay hidden" });
+          return next;
+        });
+      },
+    },
+    {
+      id: "toggle-grid-crop",
+      group: "canvas",
+      label: "Toggle IG 3:4 profile crop lines",
+      combo: { key: "g", shift: true },
+      handler: () => {
+        setShowGridCrop(prev => {
+          const next = !prev;
+          showToast({ message: next ? "IG 3:4 profile crop shown" : "IG 3:4 profile crop hidden" });
+          return next;
+        });
+      },
+    },
+    {
+      id: "download-guide",
+      group: "export",
+      label: "Download Transparent Guide PNG",
+      combo: { key: "s", mod: true },
+      aliases: [{ key: "e", mod: true, shift: true }],
+      extraCombos: [{ key: "e", mod: true, shift: true }],
+      allowInInput: true,
+      handler: () => {
+        void handleDownloadTransparentTemplate();
+        showToast({ message: `Downloading ${spec.shortLabel} transparent guide…` });
+      },
+    },
+    {
+      id: "download-preview",
+      group: "export",
+      label: "Save Preview Image",
+      combo: { key: "s", mod: true, shift: true },
+      allowInInput: true,
+      handler: () => {
+        void handleDownloadAnnotatedFrame();
+        showToast({ message: `Saving ${spec.shortLabel} preview image…` });
+      },
+    },
+  ];
+
+  const safeZoneDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste 9:16 frame from clipboard",
+        combo: { key: "v", mod: true },
+      },
+      {
+        id: "platform-switch",
+        group: "canvas",
+        label: "Reels / TikTok / Shorts / Universal",
+        customTokens: ["1", "2", "3", "4"],
+      },
+    ],
+    [],
+  );
+
+  useToolShortcuts({
+    scopeTitle: "9:16 Safe Zone Checker",
+    shortcuts: safeZoneShortcuts,
+    displayExtras: safeZoneDisplayExtras,
+  });
 
   return (
     <section
@@ -454,11 +685,7 @@ export function SafeZoneCheckerV3() {
         replaceLabel="Replace frame"
         onChooseFile={() => fileInputRef.current?.click()}
         onTrySample={() => loadSample(false)}
-        onClear={() => {
-          userActedRef.current = true;
-          setIsDemoSample(false);
-          clearImage();
-        }}
+        onClear={handleClear}
         uploadTestId="safe-upload-btn"
         sampleTestId="safe-try-sample"
       />
@@ -645,6 +872,7 @@ export function SafeZoneCheckerV3() {
           <div className="space-y-2 border-t border-border pt-4">
             <Button
               onClick={() => void handleDownloadTransparentTemplate()}
+              title={`Download transparent guide (${formatComboInline({ key: "s", mod: true }, isMac)})`}
               className="v2-btn v2-btn--primary h-auto min-h-10 w-full justify-center px-3 py-2 text-center text-xs leading-snug whitespace-normal"
               data-testid="safe-download-guide"
             >
@@ -653,6 +881,7 @@ export function SafeZoneCheckerV3() {
             </Button>
             <Button
               onClick={() => void handleDownloadAnnotatedFrame()}
+              title={`Save preview image (${formatComboInline({ key: "s", mod: true, shift: true }, isMac)})`}
               className="v2-btn h-auto min-h-10 w-full justify-center py-2 text-center text-xs leading-snug whitespace-normal"
               data-testid="safe-download-preview"
             >

@@ -166,6 +166,20 @@ function SafeZoneCheckerPage() {
           caption:
             "Left: red regions covered by search headers, right-side engagement buttons, and bottom captions. Right: Universal 792 × 1020 px safe box plus gold 3:4 Instagram profile grid crop lines (Y: 240–1680 px).",
         }}
+        shortcuts={{
+          heading: "Safe Zone Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Upload / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste frame" },
+            { keys: ["1–4"], action: "Reels / TikTok / Shorts / Universal" },
+            { keys: ["G"], action: "App UI overlay" },
+            { keys: ["⇧", "G"], action: "3:4 profile crop" },
+            { keys: ["F"], action: "Fill / Fit" },
+            { keys: ["⌘/Ctrl", "S"], action: "Transparent guide" },
+            { keys: ["⇧⌘/Ctrl", "S"], action: "Save preview" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Check 9:16 Safe Zones & Export an Editor Overlay",
           steps: STEPS,

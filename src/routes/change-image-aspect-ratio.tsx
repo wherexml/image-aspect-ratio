@@ -174,6 +174,19 @@ function ChangeImageAspectRatioV3Page() {
           heading: "Convert Any Photo to Exact Social & Web Dimensions Locally",
           lead: "Every platform crops differently: a 3:2 camera shot loses its edges in an Instagram 4:5 portrait feed, while a vertical phone capture gets sliced in a 16:9 thumbnail. Unlike formula-only calculators or AI chat boxes, this offline editor detects off-by-one pixel mismatches (like 1200 × 801), shows real encoded file bytes, and exports whole-pixel PNG, JPG, WebP, or 6-size ZIP archives without uploading your photo.",
         }}
+        shortcuts={{
+          heading: "Editor Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Choose / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste image" },
+            { keys: ["⌫ / Del"], action: "Remove (undoable)" },
+            { keys: ["F"], action: "Toggle Fit / Fill" },
+            { keys: ["+", "-", "0"], action: "Zoom / reset" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download" },
+            { keys: ["⇧⌘/Ctrl", "C"], action: "Copy PNG" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Change Image Aspect Ratio",
           steps: STEPS,

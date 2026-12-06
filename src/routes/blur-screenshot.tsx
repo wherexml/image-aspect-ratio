@@ -167,13 +167,14 @@ function BlurScreenshotV3Page() {
         shortcuts={{
           heading: "Redaction Shortcuts",
           items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Open / replace" },
             { keys: ["⌘/Ctrl", "V"], action: "Paste screenshot" },
-            { keys: ["B"], action: "Gaussian blur" },
-            { keys: ["M"], action: "Mosaic pixelate" },
-            { keys: ["F"], action: "Solid blackout" },
-            { keys: ["S"], action: "Spotlight dim" },
-            { keys: ["A"], action: "Curved arrow" },
+            { keys: ["⌘/Ctrl", "⌫"], action: "Clear image" },
+            { keys: ["B / M / F / S"], action: "Blur, Mosaic, Block, Spotlight" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download" },
+            { keys: ["⇧⌘/Ctrl", "C"], action: "Copy PNG" },
             { keys: ["⌘/Ctrl", "Z"], action: "Undo" },
+            { keys: ["?"], action: "All shortcuts" },
           ],
         }}
         howTo={{

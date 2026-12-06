@@ -48,9 +48,16 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  hasNonEmptyTextSelection,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import { ERR_BYTES, ERR_DOWNLOAD, ERR_PIXELS, ERR_READ, isCandidateType } from "@/lib/image-input";
 import { matchImageRatio } from "@/lib/image-ratio-match";
 import {
@@ -266,6 +273,8 @@ export function StudioFrameEditorV2({
   initialBackdropMode?: BackdropMode;
 }) {
   const [fileController] = useState(createFileInputController);
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const [shellEl, setShellEl] = useState<HTMLElement | null>(null);
 
   const [initialHandoff] = useState<V2RatioHandoffPreset | null>(() =>
@@ -350,6 +359,14 @@ export function StudioFrameEditorV2({
   const copyTimerRef = useRef<number | null>(null);
   const abortListenersRef = useRef(new Set<() => void>());
   const urlsRef = useRef(new Set<string>());
+  const loadedRef = useRef<LoadedImage | null>(null);
+  loadedRef.current = loaded;
+  const undoClearRef = useRef<{
+    loaded: LoadedImage;
+    placement: Placement;
+    lastPreset: "fit" | "fill";
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const dragRef = useRef<{
     id: number;
     x: number;
@@ -602,10 +619,25 @@ export function StudioFrameEditorV2({
     return () => window.removeEventListener("resize", syncVh);
   }, []);
 
+  const discardUndoClear = useCallback(() => {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    if (loadedRef.current?.url !== snap.loaded.url) {
+      URL.revokeObjectURL(snap.loaded.url);
+      urlsRef.current.delete(snap.loaded.url);
+    }
+    undoClearRef.current = null;
+  }, []);
+
   useEffect(
     () => () => {
       generationRef.current++;
       notifyAbortListeners();
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
+      }
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
@@ -710,6 +742,8 @@ export function StudioFrameEditorV2({
           height: img.naturalHeight,
           identity: `${img.naturalWidth}x${img.naturalHeight}:${file.size}:${id}`,
         };
+        discardUndoClear();
+        dismissToast();
         setLoaded(prev => {
           if (prev) {
             URL.revokeObjectURL(prev.url);
@@ -735,7 +769,7 @@ export function StudioFrameEditorV2({
         if (id === generationRef.current) setReading(false);
       }
     },
-    [applyRatioTarget, fileController, mode, notifyAbortListeners],
+    [applyRatioTarget, discardUndoClear, dismissToast, fileController, mode, notifyAbortListeners],
   );
 
   useEffect(() => {
@@ -744,24 +778,74 @@ export function StudioFrameEditorV2({
     if (pending) void readFile(pending, pendingPreset);
   }, [mode, readFile]);
 
+  const restoreCleared = useCallback(() => {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    dragRef.current = null;
+    setInputError("");
+    setExportError("");
+    setLoaded(snap.loaded);
+    setPlacement(snap.placement);
+    setLastPreset(snap.lastPreset);
+    dismissToast();
+  }, [dismissToast]);
+
+  const restoreClearedRef = useRef(restoreCleared);
+  restoreClearedRef.current = restoreCleared;
+
   const clearImage = useCallback(() => {
     generationRef.current++;
     notifyAbortListeners();
     dragRef.current = null;
     fileController.clear();
     setReading(false);
-    setLoaded(prev => {
-      if (prev) {
-        URL.revokeObjectURL(prev.url);
-        urlsRef.current.delete(prev.url);
-      }
-      return null;
-    });
+    const current = loadedRef.current;
+    if (current) {
+      discardUndoClear();
+      const snapshotPlacement = clampPlacement(
+        current.width,
+        current.height,
+        previewSize.width,
+        previewSize.height,
+        placement,
+      );
+      const timer = setTimeout(() => {
+        discardUndoClear();
+      }, 10_000);
+      undoClearRef.current = {
+        loaded: current,
+        placement: snapshotPlacement,
+        lastPreset,
+        timer,
+      };
+      setLoaded(null);
+      showToast({
+        message: "Image removed",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedRef.current(),
+        durationMs: 8000,
+      });
+    } else {
+      setLoaded(null);
+    }
     setInputError("");
     setExportError("");
     setPlacement(FIT);
     setLastPreset("fit");
-  }, [fileController, notifyAbortListeners]);
+  }, [
+    discardUndoClear,
+    fileController,
+    isMac,
+    lastPreset,
+    notifyAbortListeners,
+    placement,
+    previewSize.height,
+    previewSize.width,
+    showToast,
+  ]);
 
   const handleReject = useCallback((rejected: FileRejection[]) => {
     const first = rejected[0];
@@ -911,24 +995,17 @@ export function StudioFrameEditorV2({
     return () => node.removeEventListener("wheel", onWheel);
   }, [loaded, busy, zoomBy]);
 
-  const onCanvasKeyDown = (event: ReactKeyboardEvent<HTMLCanvasElement>) => {
-    if (!loaded || event.altKey) return;
-    const arrows: Record<string, [number, number]> = {
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-    };
-    const delta = arrows[event.key];
-    if (delta && !event.metaKey && !event.ctrlKey) {
-      event.preventDefault();
+  const panByArrow = useCallback(
+    (dxSign: number, dySign: number, shiftKey: boolean) => {
       if (!editable || dragRef.current) return;
-      const step = Math.max(1, Math.min(previewSize.width, previewSize.height) * 0.01) * (event.shiftKey ? 10 : 1);
+      const step =
+        Math.max(1, Math.min(previewSize.width, previewSize.height) * 0.01) * (shiftKey ? 10 : 1);
       updatePlacement((curr, w, h) =>
-        movePlacement(w, h, previewSize.width, previewSize.height, curr, delta[0] * step, delta[1] * step),
+        movePlacement(w, h, previewSize.width, previewSize.height, curr, dxSign * step, dySign * step),
       );
-    }
-  };
+    },
+    [editable, previewSize.height, previewSize.width, updatePlacement],
+  );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!editable || event.button !== 0) return;
@@ -1030,7 +1107,7 @@ export function StudioFrameEditorV2({
     }
   };
 
-  const handleCopy = async () => {
+  const handleCopy = async (notifyToast = false) => {
     if (!loaded || !outputSize || busy || reading || !imageCopySupported) return;
     const id = generationRef.current;
     const jobId = ++exportJobRef.current;
@@ -1073,6 +1150,9 @@ export function StudioFrameEditorV2({
       if (res.ok) {
         trackingRef.current.copy(`${snapLoaded.identity}:png:${width}x${height}`);
         setCopied(true);
+        if (notifyToast) {
+          showToast({ message: "Copied PNG to clipboard" });
+        }
         if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = window.setTimeout(() => {
           copyTimerRef.current = null;
@@ -1180,6 +1260,239 @@ export function StudioFrameEditorV2({
     : 0;
   const zoomPercentText = `${Math.round(placed.zoom * 100)}%`;
 
+  const editorShortcuts: ToolShortcutDef[] = [
+    {
+      id: "open-image",
+      group: "file",
+      label: "Choose or replace image",
+      combo: { key: "o", mod: true },
+      aliases: [{ key: "k", mod: true, shift: true }],
+      extraCombos: [{ key: "k", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => !reading,
+      handler: () => {
+        fileController.open();
+      },
+    },
+    {
+      id: "remove-image",
+      group: "file",
+      label: "Remove image",
+      combo: { key: "backspace" },
+      aliases: [{ key: "backspace", mod: true }],
+      extraCombos: [
+        { key: "delete" },
+        { key: "backspace", mod: true },
+        { key: "delete", mod: true },
+      ],
+      when: () => Boolean(loaded),
+      handler: () => {
+        clearImage();
+      },
+    },
+    {
+      id: "undo-remove",
+      group: "file",
+      label: "Undo remove",
+      combo: { key: "z", mod: true },
+      when: () => Boolean(!loaded && undoClearRef.current),
+      handler: () => {
+        restoreCleared();
+      },
+    },
+    {
+      id: "zoom-in",
+      group: "canvas",
+      label: "Zoom in",
+      combo: { key: "+", mod: true },
+      aliases: [{ key: "+" }],
+      extraCombos: [{ key: "=", mod: true }, { key: "+" }, { key: "=" }],
+      when: () => editable,
+      handler: () => {
+        zoomBy(ZOOM_STEP);
+      },
+    },
+    {
+      id: "zoom-out",
+      group: "canvas",
+      label: "Zoom out",
+      combo: { key: "-", mod: true },
+      aliases: [{ key: "-" }],
+      extraCombos: [{ key: "-" }],
+      when: () => editable,
+      handler: () => {
+        zoomBy(1 / ZOOM_STEP);
+      },
+    },
+    {
+      id: "zoom-reset",
+      group: "canvas",
+      label: "Reset to Fit (100%)",
+      combo: { key: "0", mod: true },
+      aliases: [{ key: "0" }],
+      extraCombos: [{ key: "0" }],
+      when: () => editable,
+      handler: () => {
+        applyFit();
+        showToast({ message: "Reset to Fit (100%)" });
+      },
+    },
+    {
+      id: "fit-whole",
+      group: "canvas",
+      label: "Fit whole image",
+      combo: { key: "1", shift: true },
+      when: () => editable,
+      handler: () => {
+        applyFit();
+      },
+    },
+    {
+      id: "crop-fill",
+      group: "canvas",
+      label: "Crop to fill",
+      combo: { key: "2", shift: true },
+      when: () => editable,
+      handler: () => {
+        applyFill();
+      },
+    },
+    {
+      id: "toggle-framing",
+      group: "canvas",
+      label: "Toggle Fit / Fill",
+      combo: { key: "f" },
+      when: () => editable,
+      handler: () => {
+        if (activeFramingValue === "fill") applyFit();
+        else applyFill();
+      },
+    },
+    {
+      id: "pan-left",
+      group: "canvas",
+      label: "Pan left",
+      combo: { key: "arrowleft" },
+      extraCombos: [{ key: "arrowleft", shift: true }],
+      hiddenInHelp: true,
+      when: () => editable && !dragRef.current,
+      handler: event => {
+        panByArrow(-1, 0, event.shiftKey);
+      },
+    },
+    {
+      id: "pan-right",
+      group: "canvas",
+      label: "Pan right",
+      combo: { key: "arrowright" },
+      extraCombos: [{ key: "arrowright", shift: true }],
+      hiddenInHelp: true,
+      when: () => editable && !dragRef.current,
+      handler: event => {
+        panByArrow(1, 0, event.shiftKey);
+      },
+    },
+    {
+      id: "pan-up",
+      group: "canvas",
+      label: "Pan up",
+      combo: { key: "arrowup" },
+      extraCombos: [{ key: "arrowup", shift: true }],
+      hiddenInHelp: true,
+      when: () => editable && !dragRef.current,
+      handler: event => {
+        panByArrow(0, -1, event.shiftKey);
+      },
+    },
+    {
+      id: "pan-down",
+      group: "canvas",
+      label: "Pan down",
+      combo: { key: "arrowdown" },
+      extraCombos: [{ key: "arrowdown", shift: true }],
+      hiddenInHelp: true,
+      when: () => editable && !dragRef.current,
+      handler: event => {
+        panByArrow(0, 1, event.shiftKey);
+      },
+    },
+    {
+      id: "download-image",
+      group: "export",
+      label: "Download image",
+      combo: { key: "s", mod: true },
+      aliases: [{ key: "e", mod: true, shift: true }],
+      extraCombos: [{ key: "e", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => Boolean(loaded && outputSize && !busy && !reading),
+      handler: () => {
+        void handleDownload();
+        showToast({ message: `Downloading ${format === "jpeg" ? "JPG" : format.toUpperCase()}…` });
+      },
+    },
+    ...(mode === "ratio"
+      ? [
+          {
+            id: "download-pack-zip",
+            group: "export" as const,
+            label: "Download Social Pack ZIP",
+            combo: { key: "s", mod: true, shift: true },
+            allowInInput: true,
+            when: () => Boolean(loaded && selectedPackIds.length > 0 && !busy && !reading),
+            handler: () => {
+              void handlePackDownload();
+              showToast({ message: `Packing ${selectedPackIds.length} sizes into ZIP…` });
+            },
+          },
+        ]
+      : []),
+    {
+      id: "copy-png",
+      group: "export",
+      label: "Copy as PNG",
+      combo: { key: "c", mod: true, shift: true },
+      aliases: [{ key: "c", mod: true }],
+      extraCombos: [{ key: "c", mod: true }],
+      when: () => Boolean(loaded && outputSize && !busy && !reading && imageCopySupported),
+      handler: event => {
+        if (!event.shiftKey && hasNonEmptyTextSelection()) return false;
+        void handleCopy(true);
+        return true;
+      },
+    },
+  ];
+
+  const editorDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste image from clipboard",
+        combo: { key: "v", mod: true },
+      },
+      {
+        id: "pan-arrows",
+        group: "canvas",
+        label: "Pan image",
+        customTokens: ["←", "↑", "↓", "→"],
+        note: "10× with Shift",
+      },
+      {
+        id: "wheel-zoom",
+        group: "canvas",
+        label: "Zoom at cursor",
+        customTokens: [isMac ? "⌘" : "Ctrl", "Scroll"],
+      },
+    ],
+    [isMac],
+  );
+
+  useToolShortcuts({
+    scopeTitle: mode === "square" ? "Make Image Square" : "Change Image Aspect Ratio",
+    shortcuts: editorShortcuts,
+    displayExtras: editorDisplayExtras,
+  });
+
   return (
     <section
       ref={setShellEl}
@@ -1215,6 +1528,7 @@ export function StudioFrameEditorV2({
                 {/* Replace and Remove stay enabled during export: they bump the generation and abort it. */}
                 <FileInputTrigger
                   className="v2-btn v2-btn--outline v2-btn--sm"
+                  title={`Replace image (${formatComboInline({ key: "o", mod: true }, isMac)})`}
                   data-testid="v2-replace-image"
                 >
                   <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1223,6 +1537,7 @@ export function StudioFrameEditorV2({
                 <Button
                   onClick={clearImage}
                   className="v2-btn v2-btn--ghost v2-btn--sm"
+                  title={`Remove image (${formatComboInline({ key: "backspace" }, isMac)})`}
                   data-testid="v2-remove-image"
                 >
                   <X aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1255,6 +1570,7 @@ export function StudioFrameEditorV2({
                   <FileInputTrigger
                     className="v2-btn v2-btn--primary v2-btn--sm"
                     disabled={reading}
+                    title={`Choose image (${formatComboInline({ key: "o", mod: true }, isMac)})`}
                     data-testid="v2-empty-open"
                   >
                     <ImagePlus aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1284,7 +1600,6 @@ export function StudioFrameEditorV2({
                 aria-label={`Preview of ${loaded.name} at ${previewSize.width} × ${previewSize.height} px, zoom ${zoomPercentText}`}
                 data-testid={mode === "square" ? "square-preview" : "ratio-preview"}
                 tabIndex={0}
-                onKeyDown={onCanvasKeyDown}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerEnd}
@@ -1903,6 +2218,7 @@ export function StudioFrameEditorV2({
                   focusableWhenDisabled
                   pendingAnnouncement="Encoding image"
                   onClick={() => handleDownload()}
+                  title={`Download image (${formatComboInline({ key: "s", mod: true }, isMac)})`}
                   className="v2-btn v2-btn--primary flex-1"
                   data-testid="v2-download-btn"
                 >
@@ -1914,6 +2230,7 @@ export function StudioFrameEditorV2({
                   disabled={!loaded || !outputSize || busy || reading || !imageCopySupported}
                   focusableWhenDisabled
                   onClick={() => handleCopy()}
+                  title={`Copy as PNG (${formatComboInline({ key: "c", mod: true, shift: true }, isMac)})`}
                   className="v2-btn v2-btn--outline px-3"
                   data-testid="v2-copy-image-btn"
                 >

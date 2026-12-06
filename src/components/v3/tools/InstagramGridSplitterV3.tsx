@@ -17,6 +17,13 @@ import {
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { Download, FolderArchive } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { buildStoreZip } from "@/lib/zip-store";
 import { V3StageEmptyDropzone, V3ToolFileBar } from "./V3ToolFileBar";
@@ -46,9 +53,16 @@ type GeneratedTile = {
 };
 
 export function InstagramGridSplitterV3() {
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const sampleLoadingRef = useRef(false);
   const autoDemoLoadingRef = useRef(false);
   const [isDemoSample, setIsDemoSample] = useState<boolean>(false);
+  const undoClearRef = useRef<{
+    file: File;
+    isDemoSample: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const tracking = useToolTracking("grid_splitter", "frame", null);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
@@ -60,6 +74,11 @@ export function InstagramGridSplitterV3() {
     if (!isAutoDemo) {
       trackingRef.current.imageRead(`${img.width}x${img.height}`);
     }
+    if (undoClearRef.current) {
+      if (undoClearRef.current.timer !== null) clearTimeout(undoClearRef.current.timer);
+      undoClearRef.current = null;
+    }
+    dismissToast();
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -100,6 +119,10 @@ export function InstagramGridSplitterV3() {
   useEffect(() => {
     return () => {
       sliceGenRef.current++;
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
+      }
       tileUrlsRef.current.forEach(u => URL.revokeObjectURL(u));
       tileUrlsRef.current = [];
     };
@@ -380,6 +403,157 @@ export function InstagramGridSplitterV3() {
 
   const displayError = sliceError || inputError;
 
+  function restoreCleared() {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    dismissToast();
+    sampleLoadingRef.current = snap.isDemoSample;
+    autoDemoLoadingRef.current = true;
+    void readFile(snap.file);
+  }
+
+  const restoreClearedRef = useRef(restoreCleared);
+  restoreClearedRef.current = restoreCleared;
+
+  function handleClear() {
+    const currentFile = loaded?.file ?? null;
+    const wasDemo = isDemoSample;
+    setIsDemoSample(false);
+    sliceGenRef.current++;
+    setTiles([]);
+    setSliceError("");
+    clearImage();
+    if (currentFile) {
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+      }
+      const timer = setTimeout(() => {
+        undoClearRef.current = null;
+      }, 10_000);
+      undoClearRef.current = { file: currentFile, isDemoSample: wasDemo, timer };
+      showToast({
+        message: "Image removed",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedRef.current(),
+        durationMs: 8000,
+      });
+    }
+  }
+
+  const gridShortcuts: ToolShortcutDef[] = [
+    {
+      id: "open-image",
+      group: "file",
+      label: "Choose or replace image",
+      combo: { key: "o", mod: true },
+      aliases: [{ key: "k", mod: true, shift: true }],
+      extraCombos: [{ key: "k", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => !reading && !slicing,
+      handler: () => {
+        fileInputRef.current?.click();
+      },
+    },
+    {
+      id: "remove-image",
+      group: "file",
+      label: "Remove image",
+      combo: { key: "backspace" },
+      aliases: [{ key: "backspace", mod: true }],
+      extraCombos: [
+        { key: "delete" },
+        { key: "backspace", mod: true },
+        { key: "delete", mod: true },
+      ],
+      when: () => Boolean(loaded && !reading),
+      handler: () => {
+        handleClear();
+      },
+    },
+    {
+      id: "undo-remove",
+      group: "file",
+      label: "Undo remove",
+      combo: { key: "z", mod: true },
+      when: () => Boolean(!loaded && undoClearRef.current),
+      handler: () => {
+        restoreCleared();
+      },
+    },
+    {
+      id: "toggle-fit",
+      group: "canvas",
+      label: "Toggle Fill / Fit",
+      combo: { key: "f" },
+      handler: () => {
+        setScaleMode(prev => (prev === "cover" ? "contain" : "cover"));
+      },
+    },
+    {
+      id: "toggle-trim-guide",
+      group: "canvas",
+      label: "Toggle Slide 1 3:4 trim guide",
+      combo: { key: "g" },
+      aliases: [{ key: ";", mod: true }],
+      extraCombos: [{ key: ";", mod: true }],
+      when: () => mode === "carousel" && effectiveRatio === "4:5",
+      handler: () => {
+        setShowCoverGridCrop(prev => {
+          const next = !prev;
+          showToast({ message: next ? "Slide 1 3:4 trim guide shown" : "Slide 1 3:4 trim guide hidden" });
+          return next;
+        });
+      },
+    },
+    {
+      id: "download-zip",
+      group: "export",
+      label: "Download all tiles (.zip)",
+      combo: { key: "s", mod: true },
+      aliases: [{ key: "e", mod: true, shift: true }],
+      extraCombos: [{ key: "e", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => Boolean(loaded && !slicing),
+      handler: () => {
+        void handleDownloadZip();
+        showToast({ message: `Packaging ${rows * cols} tiles into ZIP…` });
+      },
+    },
+    {
+      id: "slice-tiles",
+      group: "export",
+      label: "Slice individual tiles",
+      combo: { key: "s", mod: true, shift: true },
+      allowInInput: true,
+      when: () => Boolean(loaded && !slicing),
+      handler: () => {
+        void generateSlices();
+        showToast({ message: `Slicing ${rows * cols} individual tiles…` });
+      },
+    },
+  ];
+
+  const gridDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste image from clipboard",
+        combo: { key: "v", mod: true },
+      },
+    ],
+    [],
+  );
+
+  useToolShortcuts({
+    scopeTitle: "Instagram Grid & Carousel Splitter",
+    shortcuts: gridShortcuts,
+    displayExtras: gridDisplayExtras,
+  });
+
   return (
     <section
       aria-label="Instagram 3:4 Grid and 4:5 Carousel Splitter"
@@ -417,13 +591,7 @@ export function InstagramGridSplitterV3() {
         reading={reading}
         onChooseFile={() => fileInputRef.current?.click()}
         onTrySample={() => loadSample(false)}
-        onClear={() => {
-          setIsDemoSample(false);
-          sliceGenRef.current++;
-          setTiles([]);
-          setSliceError("");
-          clearImage();
-        }}
+        onClear={handleClear}
         uploadTestId="ig-upload-btn"
         sampleTestId="ig-try-sample"
       />
@@ -688,6 +856,7 @@ export function InstagramGridSplitterV3() {
               disabled={!loaded || slicing}
               focusableWhenDisabled
               onClick={() => void generateSlices()}
+              title={`Slice individual tiles (${formatComboInline({ key: "s", mod: true, shift: true }, isMac)})`}
               className="v2-btn h-auto min-h-10 w-full justify-center py-2 text-center text-xs leading-snug whitespace-normal"
               data-testid="ig-slice-btn"
             >
@@ -698,6 +867,7 @@ export function InstagramGridSplitterV3() {
               disabled={!loaded || slicing}
               focusableWhenDisabled
               onClick={() => void handleDownloadZip()}
+              title={`Download ZIP (${formatComboInline({ key: "s", mod: true }, isMac)})`}
               className="v2-btn v2-btn--primary h-auto min-h-10 w-full justify-center py-2 text-center text-xs leading-snug whitespace-normal"
               data-testid="ig-download-zip"
             >

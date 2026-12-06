@@ -143,6 +143,19 @@ function InstagramGridSplitterPage() {
           caption:
             "Left: chronological 4:5 carousel slices (1080 × 1350 px) with amber ~34 px side-trim guards on Slide 1. Right: reverse-numbered 3:4 profile grid tiles (1080 × 1440 px; verified 2026-11).",
         }}
+        shortcuts={{
+          heading: "Splitter Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Choose / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste image" },
+            { keys: ["⌫ / Del"], action: "Remove (undoable)" },
+            { keys: ["F"], action: "Toggle Fill / Fit" },
+            { keys: ["G"], action: "3:4 trim guide" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download ZIP" },
+            { keys: ["⇧⌘/Ctrl", "S"], action: "Slice tiles" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Split Panoramas & Grids Without Losing Quality",
           steps: STEPS,

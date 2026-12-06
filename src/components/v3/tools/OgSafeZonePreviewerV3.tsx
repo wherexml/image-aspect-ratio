@@ -12,6 +12,13 @@ import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { AlertTriangle, CheckCircle2, Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import {
   OG_HEIGHT,
   OG_PNG_FILENAME,
@@ -105,9 +112,16 @@ const samePlacement = (a: Placement, b: Placement) =>
   Math.abs(a.zoom - b.zoom) <= 1e-9 && Math.abs(a.cx - b.cx) <= 1e-9 && Math.abs(a.cy - b.cy) <= 1e-9;
 
 export function OgSafeZonePreviewerV3() {
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const sampleLoadingRef = useRef(false);
   const autoDemoLoadingRef = useRef(false);
   const [isDemoSample, setIsDemoSample] = useState<boolean>(false);
+  const undoClearRef = useRef<{
+    file: File;
+    isDemoSample: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const tracking = useToolTracking("og_safe_zone", "frame", null);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
@@ -156,6 +170,11 @@ export function OgSafeZonePreviewerV3() {
     if (!isAutoDemo) {
       trackingRef.current.imageRead(`${img.width}x${img.height}`);
     }
+    if (undoClearRef.current) {
+      if (undoClearRef.current.timer !== null) clearTimeout(undoClearRef.current.timer);
+      undoClearRef.current = null;
+    }
+    dismissToast();
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const masterCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -206,6 +225,10 @@ export function OgSafeZonePreviewerV3() {
   useEffect(() => {
     return () => {
       generationRef.current++;
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
+      }
       if (dragRafRef.current !== null) cancelAnimationFrame(dragRafRef.current);
       dragRafRef.current = null;
       dragRef.current = null;
@@ -528,6 +551,174 @@ export function OgSafeZonePreviewerV3() {
       ? `Export 1200×630 JPG (${formatByteSize(probeResult.bytes)})`
       : "Export WhatsApp-Safe JPG (<280 KB)";
 
+  function restoreCleared() {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    dismissToast();
+    sampleLoadingRef.current = snap.isDemoSample;
+    autoDemoLoadingRef.current = true;
+    void readFile(snap.file);
+  }
+
+  const restoreClearedRef = useRef(restoreCleared);
+  restoreClearedRef.current = restoreCleared;
+
+  function handleClear() {
+    const currentFile = loaded?.file ?? null;
+    const wasDemo = isDemoSample;
+    setIsDemoSample(false);
+    resetForImage(null);
+    clearImage();
+    if (currentFile) {
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+      }
+      const timer = setTimeout(() => {
+        undoClearRef.current = null;
+      }, 10_000);
+      undoClearRef.current = { file: currentFile, isDemoSample: wasDemo, timer };
+      showToast({
+        message: "Image removed",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedRef.current(),
+        durationMs: 8000,
+      });
+    }
+  }
+
+  const ogShortcuts: ToolShortcutDef[] = [
+    {
+      id: "open-image",
+      group: "file",
+      label: "Choose or replace image",
+      combo: { key: "o", mod: true },
+      aliases: [{ key: "k", mod: true, shift: true }],
+      extraCombos: [{ key: "k", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => !reading && !exporting,
+      handler: () => {
+        fileInputRef.current?.click();
+      },
+    },
+    {
+      id: "remove-image",
+      group: "file",
+      label: "Remove image",
+      combo: { key: "backspace" },
+      aliases: [{ key: "backspace", mod: true }],
+      extraCombos: [
+        { key: "delete" },
+        { key: "backspace", mod: true },
+        { key: "delete", mod: true },
+      ],
+      when: () => Boolean(loaded && !reading),
+      handler: () => {
+        handleClear();
+      },
+    },
+    {
+      id: "undo-remove",
+      group: "file",
+      label: "Undo remove",
+      combo: { key: "z", mod: true },
+      when: () => Boolean(!loaded && undoClearRef.current),
+      handler: () => {
+        restoreCleared();
+      },
+    },
+    {
+      id: "toggle-fit",
+      group: "canvas",
+      label: "Toggle Fill / Fit",
+      combo: { key: "f" },
+      handler: () => {
+        setFitMode(prev => (prev === "cover" ? "contain" : "cover"));
+      },
+    },
+    {
+      id: "toggle-guides",
+      group: "canvas",
+      label: "Toggle safe-zone crop guides",
+      combo: { key: "g" },
+      aliases: [{ key: ";", mod: true }],
+      extraCombos: [{ key: ";", mod: true }],
+      handler: () => {
+        setShowSafeGuides(prev => {
+          const next = !prev;
+          showToast({ message: next ? "Safe-zone guides shown" : "Safe-zone guides hidden" });
+          return next;
+        });
+      },
+    },
+    {
+      id: "reset-focal",
+      group: "canvas",
+      label: "Reset focal point",
+      combo: { key: "0" },
+      aliases: [{ key: "1", shift: true }],
+      extraCombos: [{ key: "1", shift: true }],
+      when: () => Boolean(loaded && fitMode === "cover" && !isCentered),
+      handler: () => {
+        handleResetFocal();
+        showToast({ message: "Focal point centered" });
+      },
+    },
+    {
+      id: "export-jpg",
+      group: "export",
+      label: "Export WhatsApp-Safe JPG",
+      combo: { key: "s", mod: true },
+      aliases: [{ key: "e", mod: true, shift: true }],
+      extraCombos: [{ key: "e", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => Boolean(loaded && !exporting),
+      handler: () => {
+        void handleExportWhatsappSafeJpg();
+        showToast({ message: "Exporting 1200×630 JPG…" });
+      },
+    },
+    {
+      id: "export-png",
+      group: "export",
+      label: "Export lossless 1200×630 PNG",
+      combo: { key: "s", mod: true, shift: true },
+      allowInInput: true,
+      when: () => Boolean(loaded && !exporting),
+      handler: () => {
+        void handleExportLosslessPng();
+        showToast({ message: "Exporting 1200×630 PNG…" });
+      },
+    },
+  ];
+
+  const ogDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste image from clipboard",
+        combo: { key: "v", mod: true },
+      },
+      {
+        id: "pan-focal",
+        group: "canvas",
+        label: "Move Fill focal point",
+        customTokens: ["←", "↑", "↓", "→"],
+        note: "Focus preview · Shift for 80 px",
+      },
+    ],
+    [],
+  );
+
+  useToolShortcuts({
+    scopeTitle: "OG Image Safe Zone Previewer",
+    shortcuts: ogShortcuts,
+    displayExtras: ogDisplayExtras,
+  });
+
   return (
     <section
       aria-label="Open Graph Image Safe Zone and Platform Crop Previewer"
@@ -565,11 +756,7 @@ export function OgSafeZonePreviewerV3() {
         reading={reading}
         onChooseFile={() => fileInputRef.current?.click()}
         onTrySample={() => loadSample(false)}
-        onClear={() => {
-          setIsDemoSample(false);
-          resetForImage(null);
-          clearImage();
-        }}
+        onClear={handleClear}
         uploadTestId="og-upload-btn"
         sampleTestId="og-try-sample"
       />
@@ -873,6 +1060,7 @@ export function OgSafeZonePreviewerV3() {
               disabled={!loaded || exporting}
               focusableWhenDisabled
               onClick={() => void handleExportWhatsappSafeJpg()}
+              title={`Export JPG (${formatComboInline({ key: "s", mod: true }, isMac)})`}
               className="v2-btn v2-btn--primary h-auto min-h-10 w-full justify-center px-3 py-2 text-center text-xs leading-snug whitespace-normal"
               data-testid="og-export-whatsapp-jpg"
             >
@@ -883,6 +1071,7 @@ export function OgSafeZonePreviewerV3() {
               disabled={!loaded || exporting}
               focusableWhenDisabled
               onClick={() => void handleExportLosslessPng()}
+              title={`Export PNG (${formatComboInline({ key: "s", mod: true, shift: true }, isMac)})`}
               className="v2-btn h-auto min-h-10 w-full justify-center py-2 text-center text-xs leading-snug whitespace-normal"
             >
               <Download className="h-4 w-4 shrink-0" aria-hidden="true" />

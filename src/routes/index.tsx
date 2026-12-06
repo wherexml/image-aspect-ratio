@@ -191,11 +191,14 @@ export function ImageAspectRatioV3Content() {
           ),
         }}
         shortcuts={{
-          heading: "Quick Actions",
+          heading: "Keyboard Shortcuts",
           items: [
-            { keys: ["⌘/Ctrl", "V"], action: "Paste image from clipboard" },
-            { keys: ["Fit / Fill"], action: "Compare padding vs. center crop" },
-            { keys: ["Copy ratio"], action: "Copy reduced W:H fraction" },
+            { keys: ["⌘/Ctrl", "O"], action: "Choose or replace image" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste from clipboard" },
+            { keys: ["⌫ / Del"], action: "Remove image (⌘/Ctrl+Z to undo)" },
+            { keys: ["F"], action: "Toggle Fit / Fill" },
+            { keys: ["⌘/Ctrl", "C"], action: "Copy exact ratio" },
+            { keys: ["?"], action: "All shortcuts" },
           ],
         }}
         howTo={{

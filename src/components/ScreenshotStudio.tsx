@@ -71,6 +71,15 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  hasNonEmptyTextSelection,
+  isImeComposing,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import { ERR_DOWNLOAD } from "@/lib/image-input";
 import type { SquareFormat } from "@/lib/square";
 import { useToolTracking } from "@/lib/tool-analytics";
@@ -501,6 +510,8 @@ export function ScreenshotStudio({
   initialUnframed?: boolean;
 } = {}) {
   const [tooltip] = useState(() => createTooltipController<string>());
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const [loaded, setLoaded] = useState<LoadedImage | null>(null);
   const [reading, setReading] = useState(false);
   const [inputError, setInputError] = useState("");
@@ -546,6 +557,17 @@ export function ScreenshotStudio({
 
   const generationRef = useRef(0);
   const urlsRef = useRef(new Set<string>());
+  const loadedRef = useRef<LoadedImage | null>(null);
+  loadedRef.current = loaded;
+  const undoClearRef = useRef<{
+    loaded: LoadedImage;
+    crop: CropRect;
+    annotations: AnnotationItem[];
+    past: Snapshot[];
+    future: Snapshot[];
+    selectedId: string | null;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const [shellEl, setShellEl] = useState<HTMLDivElement | null>(null);
@@ -594,10 +616,25 @@ export function ScreenshotStudio({
     }
   }, []);
 
+  const discardUndoClear = useCallback(() => {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    if (loadedRef.current?.url !== snap.loaded.url) {
+      URL.revokeObjectURL(snap.loaded.url);
+      urlsRef.current.delete(snap.loaded.url);
+    }
+    undoClearRef.current = null;
+  }, []);
+
   useEffect(() => {
     const set = urlsRef.current;
     return () => {
       generationRef.current++;
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
+      }
       set.forEach(u => URL.revokeObjectURL(u));
       set.clear();
     };
@@ -788,8 +825,103 @@ export function ScreenshotStudio({
     canvasRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const restoreClearedImage = useCallback(() => {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    dragRef.current = null;
+    setDraftCrop(null);
+    setActiveAngleGuide(null);
+    setActiveSizeGuide(null);
+    setEditingTextId(null);
+    setInputError("");
+    setExportError("");
+    setLoaded(snap.loaded);
+    setCrop(snap.crop);
+    setAnnotations(snap.annotations);
+    setPast(snap.past);
+    setFuture(snap.future);
+    setSelectedId(snap.selectedId);
+    dismissToast();
+  }, [dismissToast]);
+
+  const restoreClearedImageRef = useRef(restoreClearedImage);
+  restoreClearedImageRef.current = restoreClearedImage;
+
+  const clearCurrentImage = useCallback(() => {
+    const current = loadedRef.current;
+    generationRef.current++;
+    dragRef.current = null;
+    setDraftCrop(null);
+    setActiveAngleGuide(null);
+    setActiveSizeGuide(null);
+    if (editingTextId) setEditingTextId(null);
+    if (current) {
+      discardUndoClear();
+      const timer = setTimeout(() => {
+        discardUndoClear();
+      }, 10_000);
+      undoClearRef.current = {
+        loaded: current,
+        crop,
+        annotations,
+        past,
+        future,
+        selectedId,
+        timer,
+      };
+      setLoaded(null);
+      showToast({
+        message: "Image removed",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedImageRef.current(),
+        durationMs: 8000,
+      });
+    } else {
+      setLoaded(null);
+    }
+    setSelectedId(null);
+    setCrop(FULL_CROP);
+    setAnnotations([]);
+    setPast([]);
+    setFuture([]);
+    setInputError("");
+    setExportError("");
+  }, [annotations, crop, discardUndoClear, editingTextId, future, isMac, past, selectedId, showToast]);
+
+  const restoreFullCrop = useCallback(() => {
+    if (!loaded || !isCropped || exporting) return;
+    if (editingTextId) commitInlineText(false);
+    pushHistory(crop, annotations);
+    const nextAnnotations = reprojectAnnotationsForCrop(
+      annotations,
+      crop,
+      FULL_CROP,
+      loaded.width,
+      loaded.height,
+      annotationBounds,
+      studioAnnotationBounds(
+        computeStudioLayout(
+          loaded.width,
+          loaded.height,
+          FULL_CROP,
+          style,
+          analyzeAutoBalance(loaded.img, loaded.width, loaded.height, FULL_CROP),
+        ),
+      ),
+    );
+    setCrop(FULL_CROP);
+    setAnnotations(nextAnnotations);
+  }, [loaded, isCropped, exporting, editingTextId, commitInlineText, pushHistory, crop, annotations, annotationBounds, style]);
+
   const undo = useCallback(() => {
     if (exporting) return;
+    if (!loaded && undoClearRef.current) {
+      restoreClearedImage();
+      return;
+    }
     if (editingTextId) commitInlineText(false);
     historyBurstRef.current = null;
     dragRef.current = null;
@@ -805,7 +937,7 @@ export function ScreenshotStudio({
       setSelectedId(prev => (prev && previous.annotations.some(a => a.id === prev) ? prev : null));
       return p.slice(0, -1);
     });
-  }, [exporting, editingTextId, commitInlineText, crop, annotations]);
+  }, [exporting, loaded, restoreClearedImage, editingTextId, commitInlineText, crop, annotations]);
 
   const redo = useCallback(() => {
     if (exporting) return;
@@ -872,6 +1004,8 @@ export function ScreenshotStudio({
       if (!img.naturalWidth || !img.naturalHeight) throw new Error("decode");
       if (img.naturalWidth * img.naturalHeight > INPUT_MAX_PIXELS) throw new Error("pixels");
 
+      discardUndoClear();
+      dismissToast();
       setLoaded(prev => {
         if (prev) {
           URL.revokeObjectURL(prev.url);
@@ -901,7 +1035,7 @@ export function ScreenshotStudio({
     } finally {
       if (id === generationRef.current) setReading(false);
     }
-  }, []);
+  }, [discardUndoClear, dismissToast]);
 
   const readRef = useRef(readFile);
   readRef.current = readFile;
@@ -942,7 +1076,8 @@ export function ScreenshotStudio({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || isImeComposing(event)) return;
+      if (document.querySelector('[data-testid="shortcut-help-dialog"]')) return;
       const target = event.target;
       // Let actual text-entry fields handle all typing, selection, and native input undo undisturbed.
       const isTextEditable =
@@ -1003,10 +1138,30 @@ export function ScreenshotStudio({
         if (selectedId) setSelectedId(null);
         return;
       }
-      if ((event.key === "Backspace" || event.key === "Delete") && selectedId) {
-        event.preventDefault();
-        deleteSelected();
-        return;
+      if (
+        (event.key === "Backspace" || event.key === "Delete") &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        if (selectedId) {
+          event.preventDefault();
+          deleteSelected();
+          return;
+        }
+        if (loaded && !reading && !exporting) {
+          event.preventDefault();
+          // Scheme A safety guard: clean canvas clears immediately (undoable), while marked/cropped canvas requires Cmd/Ctrl+Backspace.
+          if (annotations.length === 0 && !isCropped) {
+            clearCurrentImage();
+          } else {
+            showToast({
+              message: `Press ${formatComboInline({ key: "backspace", mod: true }, isMac)} to clear image and markup`,
+              durationMs: 3200,
+            });
+          }
+          return;
+        }
       }
 
       // Figma / Photoshop uniform scale shortcuts: `[` / `-` scales down, `]` / `=` / `+` scales up (hold Shift for larger steps).
@@ -1121,7 +1276,9 @@ export function ScreenshotStudio({
     geometry,
     annotationBounds,
     loaded,
+    reading,
     exporting,
+    isCropped,
     crop,
     annotations,
     editingTextId,
@@ -1131,6 +1288,9 @@ export function ScreenshotStudio({
     undo,
     redo,
     deleteSelected,
+    clearCurrentImage,
+    showToast,
+    isMac,
   ]);
 
   const selectedItem = useMemo(
@@ -1888,7 +2048,7 @@ export function ScreenshotStudio({
     }
   }
 
-  async function handleCopy() {
+  async function handleCopy(notifyToast = false) {
     if (!loaded || !geometry || exporting || !imageCopySupported) return;
     const exportAnnotations = flushAnnotationsForExport();
     dragRef.current = null;
@@ -1911,6 +2071,9 @@ export function ScreenshotStudio({
           `${loaded.name}:${geometry.outW}x${geometry.outH}:${style.backgroundId}:${exportAnnotations.length}`,
         );
         setCopied(true);
+        if (notifyToast) {
+          showToast({ message: "Copied PNG to clipboard" });
+        }
         setTimeout(() => setCopied(false), 1800);
       } else {
         setExportError(result.message);
@@ -2011,6 +2174,194 @@ export function ScreenshotStudio({
     void readFile(e.dataTransfer.files[0]);
   };
 
+  const studioShortcuts: ToolShortcutDef[] = [
+    {
+      id: "open-image",
+      group: "file",
+      label: "Open or replace image",
+      combo: { key: "o", mod: true },
+      aliases: [{ key: "k", mod: true, shift: true }],
+      extraCombos: [{ key: "k", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => !reading && !exporting,
+      handler: () => {
+        fileInputRef.current?.click();
+      },
+    },
+    {
+      id: "clear-image",
+      group: "file",
+      label: "Clear image",
+      note: "Undoable",
+      combo: { key: "backspace", mod: true },
+      extraCombos: [{ key: "delete", mod: true }],
+      when: () => Boolean(loaded && !reading && !exporting),
+      handler: () => {
+        clearCurrentImage();
+      },
+    },
+    {
+      id: "toggle-sidebar",
+      group: "canvas",
+      label: "Toggle framing sidebar",
+      combo: { key: "\\", mod: true },
+      handler: () => {
+        setSidebarOpen(prev => !prev);
+      },
+    },
+    {
+      id: "restore-crop",
+      group: "canvas",
+      label: "Restore full image",
+      combo: { key: "c", alt: true },
+      when: () => Boolean(loaded && isCropped && !exporting),
+      handler: () => {
+        restoreFullCrop();
+        showToast({ message: "Full image restored" });
+      },
+    },
+    {
+      id: "edit-selected-text",
+      group: "tools",
+      label: "Edit selected text",
+      combo: { key: "enter" },
+      when: () => Boolean(loaded && selectedItem?.kind === "text" && !editingTextId && !exporting),
+      handler: () => {
+        if (!selectedItem || selectedItem.kind !== "text") return false;
+        pushHistory(crop, annotations);
+        editingSessionRef.current = {
+          id: selectedItem.id,
+          isNew: false,
+          initialText: selectedItem.text,
+          finalized: false,
+        };
+        setEditingTextId(selectedItem.id);
+        return true;
+      },
+    },
+    {
+      id: "download-image",
+      group: "export",
+      label: "Download image",
+      combo: { key: "s", mod: true },
+      aliases: [{ key: "e", mod: true, shift: true }],
+      extraCombos: [{ key: "e", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => Boolean(loaded && geometry && !exporting),
+      handler: () => {
+        void handleDownload();
+        showToast({ message: `Downloading ${style.format === "jpeg" ? "JPG" : "PNG"}…` });
+      },
+    },
+    {
+      id: "copy-png",
+      group: "export",
+      label: "Copy as PNG",
+      combo: { key: "c", mod: true, shift: true },
+      aliases: [{ key: "c", mod: true }],
+      extraCombos: [{ key: "c", mod: true }],
+      when: () => Boolean(loaded && geometry && !exporting && imageCopySupported),
+      handler: event => {
+        if (!event.shiftKey && (hasNonEmptyTextSelection() || selectedId)) return false;
+        void handleCopy(true);
+        return true;
+      },
+    },
+  ];
+
+  const studioDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste screenshot",
+        combo: { key: "v", mod: true },
+      },
+      {
+        id: "delete-selected",
+        group: "tools",
+        label: "Delete selected / clean image",
+        combo: { key: "backspace" },
+        aliases: [{ key: "delete" }],
+      },
+      {
+        id: "undo",
+        group: "tools",
+        label: "Undo (incl. remove)",
+        combo: { key: "z", mod: true },
+      },
+      {
+        id: "redo",
+        group: "tools",
+        label: "Redo",
+        combo: { key: "z", mod: true, shift: true },
+      },
+      {
+        id: "duplicate-item",
+        group: "tools",
+        label: "Duplicate annotation",
+        combo: { key: "d", mod: true },
+      },
+      {
+        id: "scale-item",
+        group: "canvas",
+        label: "Scale annotation",
+        customTokens: ["[", "]"],
+        note: "or - / =",
+      },
+      {
+        id: "nudge-item",
+        group: "canvas",
+        label: "Nudge annotation",
+        customTokens: ["←", "↑", "↓", "→"],
+        note: "10 px with Shift",
+      },
+      {
+        id: "resize-item",
+        group: "canvas",
+        label: "Resize annotation",
+        customTokens: [isMac ? "⌘" : "Ctrl", "← ↑ ↓ →"],
+      },
+      {
+        id: "markup-pointer-crop",
+        group: "tools",
+        label: "Pointer / Crop",
+        customTokens: ["V", "C"],
+      },
+      {
+        id: "markup-draw",
+        group: "tools",
+        label: "Arrow / Text / Step / Pen",
+        customTokens: ["A", "T", "N", "P"],
+      },
+      {
+        id: "markup-shapes",
+        group: "tools",
+        label: "Box / Block / Oval / Line",
+        customTokens: ["R", "F", "O", "L"],
+      },
+      {
+        id: "markup-redact",
+        group: "tools",
+        label: "Blur / Mosaic / Spotlight / Highlight",
+        customTokens: ["B", "M", "S", "H"],
+      },
+      {
+        id: "cancel-escape",
+        group: "general",
+        label: "Cancel crop or deselect",
+        combo: { key: "escape" },
+      },
+    ],
+    [isMac],
+  );
+
+  useToolShortcuts({
+    scopeTitle: "Screenshot Studio",
+    shortcuts: studioShortcuts,
+    displayExtras: studioDisplayExtras,
+  });
+
   return (
     <section aria-label="Screenshot Studio" className="ss-app mt-5" onDragOver={e => e.preventDefault()} onDrop={onDrop}>
       <input
@@ -2045,7 +2396,7 @@ export function ScreenshotStudio({
           <ToolbarGroup aria-label="Canvas source">
             <TooltipTrigger
               controller={tooltip}
-              payload="Crop frame"
+              payload="Crop frame (C)"
               render={
                 <Toggle
                   aria-label="Crop frame"
@@ -2066,26 +2417,12 @@ export function ScreenshotStudio({
             {isCropped && (
               <TooltipTrigger
                 controller={tooltip}
-                payload="Restore full image"
+                payload={`Restore full image (${formatComboInline({ key: "c", alt: true }, isMac)})`}
                 render={
                   <ToolbarButton
                     aria-label="Restore full image"
                     disabled={exporting}
-                    onClick={() => {
-                      if (editingTextId) commitInlineText(false);
-                      pushHistory(crop, annotations);
-                      const nextAnnotations = reprojectAnnotationsForCrop(
-                        annotations,
-                        crop,
-                        FULL_CROP,
-                        loaded?.width ?? 1,
-                        loaded?.height ?? 1,
-                        annotationBounds,
-                        loaded ? studioAnnotationBounds(computeStudioLayout(loaded.width, loaded.height, FULL_CROP, style, analyzeAutoBalance(loaded.img, loaded.width, loaded.height, FULL_CROP))) : DEFAULT_ANNOTATION_BOUNDS,
-                      );
-                      setCrop(FULL_CROP);
-                      setAnnotations(nextAnnotations);
-                    }}
+                    onClick={restoreFullCrop}
                     data-testid="studio-reset-crop"
                   />
                 }
@@ -2098,7 +2435,7 @@ export function ScreenshotStudio({
               <>
                 <TooltipTrigger
                   controller={tooltip}
-                  payload="Replace image"
+                  payload={`Replace image (${formatComboInline({ key: "o", mod: true }, isMac)})`}
                   render={
                     <ToolbarButton
                       aria-label="Replace image"
@@ -2112,30 +2449,12 @@ export function ScreenshotStudio({
                 </TooltipTrigger>
                 <TooltipTrigger
                   controller={tooltip}
-                  payload="Clear image"
+                  payload={`Clear image (${formatComboInline({ key: "backspace", mod: true }, isMac)})`}
                   render={
                     <ToolbarButton
                       aria-label="Clear image"
                       disabled={reading || exporting}
-                      onClick={() => {
-                        generationRef.current++;
-                        dragRef.current = null;
-                        if (editingTextId) setEditingTextId(null);
-                        setSelectedId(null);
-                        setLoaded(prev => {
-                          if (prev) {
-                            URL.revokeObjectURL(prev.url);
-                            urlsRef.current.delete(prev.url);
-                          }
-                          return null;
-                        });
-                        setCrop(FULL_CROP);
-                        setAnnotations([]);
-                        setPast([]);
-                        setFuture([]);
-                        setInputError("");
-                        setExportError("");
-                      }}
+                      onClick={clearCurrentImage}
                       data-testid="studio-clear-image"
                     />
                   }
@@ -2389,7 +2708,7 @@ export function ScreenshotStudio({
 
             <TooltipTrigger
               controller={tooltip}
-              payload="Undo"
+              payload={`Undo (${formatComboInline({ key: "z", mod: true }, isMac)})`}
               render={
                 <ToolbarButton
                   aria-label="Undo"
@@ -2404,7 +2723,7 @@ export function ScreenshotStudio({
 
             <TooltipTrigger
               controller={tooltip}
-              payload="Redo"
+              payload={`Redo (${formatComboInline({ key: "z", mod: true, shift: true }, isMac)})`}
               render={
                 <ToolbarButton
                   aria-label="Redo"
@@ -2420,7 +2739,7 @@ export function ScreenshotStudio({
             {selectedItem && (
               <TooltipTrigger
                 controller={tooltip}
-                payload="Erase item"
+                payload={`Erase item (${formatComboInline({ key: "backspace" }, isMac)})`}
                 render={
                   <ToolbarButton
                     aria-label="Erase item"
@@ -2438,7 +2757,7 @@ export function ScreenshotStudio({
           <div className="ss-bar-actions">
             <TooltipTrigger
               controller={tooltip}
-              payload="Framing sidebar"
+              payload={`Framing sidebar (${formatComboInline({ key: "\\", mod: true }, isMac)})`}
               render={
                 <Toggle
                   aria-label="Framing sidebar"
@@ -2501,7 +2820,13 @@ export function ScreenshotStudio({
 
             <TooltipTrigger
               controller={tooltip}
-              payload={!imageCopySupported ? "Use Download to save this image" : copied ? "Copied PNG" : "Copy PNG"}
+              payload={
+                !imageCopySupported
+                  ? "Use Download to save this image"
+                  : copied
+                    ? "Copied PNG"
+                    : `Copy PNG (${formatComboInline({ key: "c", mod: true, shift: true }, isMac)})`
+              }
               render={
                 <ToolbarButton
                   aria-label={copied ? "Copied PNG" : "Copy PNG"}
@@ -2519,6 +2844,7 @@ export function ScreenshotStudio({
               disabled={!loaded || exporting}
               focusableWhenDisabled
               pendingAnnouncement="Saving image"
+              title={`Download (${formatComboInline({ key: "s", mod: true }, isMac)})`}
               onClick={() => handleDownload()}
               data-testid="studio-download"
             >
@@ -3307,6 +3633,7 @@ export function ScreenshotStudio({
                         }}
                         onBlur={() => commitInlineText(false)}
                         onKeyDown={e => {
+                          if (isImeComposing(e.nativeEvent)) return;
                           if (e.key === "Enter") {
                             e.preventDefault();
                             e.stopPropagation();

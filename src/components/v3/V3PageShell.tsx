@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from
 import type { V2RoutePath } from "@/components/v2/V2PageShell";
 import { CHROME_EXTENSION_URL } from "@/lib/seo";
 import { trackInteractionEvent } from "@/lib/tool-analytics";
+import { ShortcutHelpTrigger } from "./ShortcutShell";
 import "./v3.css";
 
 type ThemePref = "system" | "light" | "dark";
@@ -556,6 +557,7 @@ export function V3PageShell({
               <span>Chrome Extension</span>
             </a>
           </span>
+          <ShortcutHelpTrigger />
           <V3ThemeControl />
         </div>
 

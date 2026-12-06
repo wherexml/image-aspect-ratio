@@ -162,6 +162,19 @@ function AddPaddingToImagePage() {
           heading: "Give Tight Logos, Product Photos & Prints Clean Breathing Room",
           lead: "Whether a PNG logo touches the very edge of its bounding box or a wide 3:2 camera shot gets cropped by social feeds, adding controlled pixel padding solves layout clipping without stretching or distorting your subject.",
         }}
+        shortcuts={{
+          heading: "Editor Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Choose / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste image" },
+            { keys: ["⌫ / Del"], action: "Remove active" },
+            { keys: ["[", "]"], action: "Prev / next batch" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download image" },
+            { keys: ["⇧⌘/Ctrl", "S"], action: "Batch ZIP" },
+            { keys: ["⇧⌘/Ctrl", "C"], action: "Copy PNG" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Add Pixel Padding or a White Photo Border",
           steps: STEPS,

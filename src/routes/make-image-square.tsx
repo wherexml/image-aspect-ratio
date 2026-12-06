@@ -132,6 +132,19 @@ function MakeImageSquareV3Page() {
           heading: "Convert Landscape or Portrait Photos Into Clean 1:1 Squares",
           lead: "Avatars, album covers, and e-commerce catalogs require equal width and height. Frame the full image with clean padding or crop tightly around your subject in seconds.",
         }}
+        shortcuts={{
+          heading: "Editor Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Choose / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste image" },
+            { keys: ["⌫ / Del"], action: "Remove (undoable)" },
+            { keys: ["F"], action: "Toggle Fit / Fill" },
+            { keys: ["+", "-", "0"], action: "Zoom / reset" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download" },
+            { keys: ["⇧⌘/Ctrl", "C"], action: "Copy PNG" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Make an Image Square",
           steps: STEPS,

@@ -18,6 +18,14 @@ import {
 } from "@ui-sdk/react/segmented-control";
 import { ArrowUpRight, Check, Copy, ImagePlus, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  hasNonEmptyTextSelection,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import { ERR_BYTES, ERR_PIXELS, ERR_READ, isCandidateType } from "@/lib/image-input";
 import { approxNumber, fmtInt, frac, isInteger, parsePositive, roundFrac, simplifyRatio, type Frac } from "@/lib/ratio";
 import { matchImageRatio } from "@/lib/image-ratio-match";
@@ -105,10 +113,19 @@ export function ImageInspectorV2({
   handoffPrefix?: "" | "/v2";
 } = {}) {
   const [fileController] = useState(createFileInputController);
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentUrlRef = useRef<string | null>(null);
   const lastFileRef = useRef<File | null>(null);
   const generationRef = useRef(0);
+  const undoClearRef = useRef<{
+    photo: InspectedPhoto | null;
+    file: File | null;
+    manualW: string;
+    manualH: string;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
 
   const [photo, setPhoto] = useState<InspectedPhoto | null>(null);
   const [manualW, setManualW] = useState("");
@@ -117,6 +134,16 @@ export function ImageInspectorV2({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const discardUndoClear = useCallback(() => {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    if (snap.photo && snap.photo.url !== currentUrlRef.current) {
+      URL.revokeObjectURL(snap.photo.url);
+    }
+    undoClearRef.current = null;
+  }, []);
 
   const parsedManualW = useMemo(
     () => (photo ? null : manualW.trim() === "" ? null : parsePositive(manualW)),
@@ -194,10 +221,11 @@ export function ImageInspectorV2({
   useEffect(() => {
     return () => {
       generationRef.current++;
+      discardUndoClear();
       if (currentUrlRef.current) URL.revokeObjectURL(currentUrlRef.current);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
-  }, []);
+  }, [discardUndoClear]);
 
   const loadFile = useCallback(
     async (file: File) => {
@@ -230,6 +258,8 @@ export function ImageInspectorV2({
         if (!w || !h) throw new Error("decode");
         if (w * h > INPUT_MAX_PIXELS) throw new Error("pixels");
         if (currentUrlRef.current) URL.revokeObjectURL(currentUrlRef.current);
+        discardUndoClear();
+        dismissToast();
         currentUrlRef.current = nextUrl;
         lastFileRef.current = file;
         setPhoto({
@@ -251,7 +281,7 @@ export function ImageInspectorV2({
         if (id === generationRef.current) setBusy(false);
       }
     },
-    [fileController],
+    [fileController, discardUndoClear, dismissToast],
   );
 
   const handleReject = useCallback((rejected: FileRejection[]) => {
@@ -273,9 +303,58 @@ export function ImageInspectorV2({
     }
   }, [loadFile]);
 
+  const restoreCleared = useCallback(() => {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    if (snap.photo) {
+      if (currentUrlRef.current && currentUrlRef.current !== snap.photo.url) {
+        URL.revokeObjectURL(currentUrlRef.current);
+      }
+      currentUrlRef.current = snap.photo.url;
+      lastFileRef.current = snap.file;
+      setPhoto(snap.photo);
+    }
+    setManualW(snap.manualW);
+    setManualH(snap.manualH);
+    setError(null);
+    dismissToast();
+  }, [dismissToast]);
+
+  const restoreClearedRef = useRef(restoreCleared);
+  restoreClearedRef.current = restoreCleared;
+
   const handleClear = useCallback(() => {
+    const hadPhoto = photo !== null;
+    const hadManual = manualW.trim() !== "" || manualH.trim() !== "";
     generationRef.current++;
-    if (currentUrlRef.current) {
+    if (hadPhoto || hadManual) {
+      discardUndoClear();
+      const snapshotPhoto = photo;
+      const snapshotFile = lastFileRef.current;
+      const snapshotW = manualW;
+      const snapshotH = manualH;
+      const timer = setTimeout(() => {
+        discardUndoClear();
+      }, 10_000);
+      undoClearRef.current = {
+        photo: snapshotPhoto,
+        file: snapshotFile,
+        manualW: snapshotW,
+        manualH: snapshotH,
+        timer,
+      };
+      // Ownership of the active blob URL transfers to undoClearRef until restored or expired.
+      currentUrlRef.current = null;
+      showToast({
+        message: hadPhoto ? "Image removed" : "Dimensions cleared",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedRef.current(),
+        durationMs: 8000,
+      });
+    } else if (currentUrlRef.current) {
       URL.revokeObjectURL(currentUrlRef.current);
       currentUrlRef.current = null;
     }
@@ -288,10 +367,11 @@ export function ImageInspectorV2({
     setError(null);
     setCopied(false);
     trackingRef.current.cancel();
-  }, [fileController]);
+  }, [photo, manualW, manualH, discardUndoClear, showToast, isMac, fileController]);
 
   const handleManualDimensionChange = useCallback(
     (side: "width" | "height", nextVal: string) => {
+      discardUndoClear();
       setCopied(false);
       setError(null);
       const nextW = side === "width" ? nextVal : photo ? String(photo.width) : manualW;
@@ -314,7 +394,7 @@ export function ImageInspectorV2({
         trackingRef.current.changed();
       }
     },
-    [photo, manualW, manualH, fileController],
+    [photo, manualW, manualH, fileController, discardUndoClear],
   );
 
   const handleHandoffClick = useCallback(
@@ -338,15 +418,121 @@ export function ImageInspectorV2({
     [onNavigate],
   );
 
-  const handleCopyRatio = useCallback(async () => {
-    if (!inspection) return;
-    if (await copyTextSafe(inspection.exactRatio)) {
-      trackingRef.current.copy(inspection.exactRatio);
-      setCopied(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
-    }
-  }, [inspection]);
+  const handleCopyRatio = useCallback(
+    async (notifyToast = false) => {
+      if (!inspection) return;
+      if (await copyTextSafe(inspection.exactRatio)) {
+        trackingRef.current.copy(inspection.exactRatio);
+        setCopied(true);
+        if (notifyToast) {
+          showToast({ message: `Copied ratio ${inspection.exactRatio}` });
+        }
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
+      }
+    },
+    [inspection, showToast],
+  );
+
+  const inspectorShortcuts = useMemo<ToolShortcutDef[]>(
+    () => [
+      {
+        id: "open-image",
+        group: "file",
+        label: "Choose or replace image",
+        combo: { key: "o", mod: true },
+        aliases: [{ key: "k", mod: true, shift: true }],
+        extraCombos: [{ key: "k", mod: true, shift: true }],
+        allowInInput: true,
+        when: () => !busy,
+        handler: () => {
+          fileController.open();
+        },
+      },
+      {
+        id: "remove-image",
+        group: "file",
+        label: "Remove image or clear size",
+        combo: { key: "backspace" },
+        aliases: [{ key: "backspace", mod: true }],
+        extraCombos: [
+          { key: "delete" },
+          { key: "backspace", mod: true },
+          { key: "delete", mod: true },
+        ],
+        when: () => Boolean(photo || manualW.trim() || manualH.trim()),
+        handler: () => {
+          handleClear();
+        },
+      },
+      {
+        id: "undo-remove",
+        group: "file",
+        label: "Undo remove",
+        combo: { key: "z", mod: true },
+        when: () => Boolean(!photo && undoClearRef.current),
+        handler: () => {
+          restoreCleared();
+        },
+      },
+      {
+        id: "toggle-fit",
+        group: "canvas",
+        label: "Toggle Fit / Fill",
+        combo: { key: "f" },
+        handler: () => {
+          setFit(curr => (curr === "contain" ? "cover" : "contain"));
+        },
+      },
+      {
+        id: "fit-contain",
+        group: "canvas",
+        label: "Fit whole image",
+        combo: { key: "1", shift: true },
+        handler: () => setFit("contain"),
+      },
+      {
+        id: "fit-cover",
+        group: "canvas",
+        label: "Fill & crop preview",
+        combo: { key: "2", shift: true },
+        handler: () => setFit("cover"),
+      },
+      {
+        id: "copy-ratio",
+        group: "export",
+        label: "Copy exact ratio",
+        combo: { key: "c", mod: true, shift: true },
+        aliases: [{ key: "c", mod: true }],
+        extraCombos: [{ key: "c", mod: true }],
+        when: () => Boolean(inspection && !busy),
+        handler: event => {
+          if (!event.shiftKey && hasNonEmptyTextSelection()) return false;
+          void handleCopyRatio(true);
+          return true;
+        },
+      },
+    ],
+    [busy, fileController, photo, manualW, manualH, handleClear, restoreCleared, inspection, handleCopyRatio],
+  );
+
+  const inspectorDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste image from clipboard",
+        combo: { key: "v", mod: true },
+      },
+    ],
+    [],
+  );
+
+  useToolShortcuts({
+    scopeTitle: "Image Aspect Ratio Inspector",
+    shortcuts: inspectorShortcuts,
+    displayExtras: inspectorDisplayExtras,
+  });
 
   return (
     <section aria-labelledby="v2-media-heading" className="mt-4 space-y-4 sm:mt-8 sm:space-y-5">
@@ -416,6 +602,7 @@ export function ImageInspectorV2({
               <div className="flex shrink-0 items-center gap-2">
                 <FileInputTrigger
                   className="v2-btn v2-btn--outline v2-btn--sm"
+                  title={`Replace image (${formatComboInline({ key: "o", mod: true }, isMac)})`}
                   data-testid="v2-inspector-replace"
                 >
                   <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
@@ -424,6 +611,7 @@ export function ImageInspectorV2({
                 <Button
                   onClick={handleClear}
                   className="v2-btn v2-btn--ghost v2-btn--sm"
+                  title={`Remove image (${formatComboInline({ key: "backspace" }, isMac)})`}
                   data-testid="v2-inspector-clear"
                 >
                   <X aria-hidden="true" className="h-3.5 w-3.5" />
@@ -442,6 +630,7 @@ export function ImageInspectorV2({
               <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
                 <FileInputTrigger
                   className="v2-btn v2-btn--primary"
+                  title={`Choose image (${formatComboInline({ key: "o", mod: true }, isMac)})`}
                   data-testid="v2-inspector-choose"
                 >
                   <ImagePlus aria-hidden="true" className="h-4 w-4" />
@@ -562,6 +751,7 @@ export function ImageInspectorV2({
               disabled={!inspection || busy}
               focusableWhenDisabled
               onClick={() => void handleCopyRatio()}
+              title={`Copy exact ratio (${formatComboInline({ key: "c", mod: true }, isMac)})`}
               className="v2-btn v2-btn--primary h-[42px] shrink-0 px-3.5"
               data-testid="v2-inspector-copy"
             >

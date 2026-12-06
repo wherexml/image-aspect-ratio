@@ -2,6 +2,7 @@
 
 import { Button } from "@ui-sdk/react/button";
 import { Eye, ImagePlus, RefreshCw, X } from "lucide-react";
+import { formatComboInline, useIsMac } from "@/lib/keyboard-shortcuts";
 import type { LocalToolImage } from "./useLocalToolImage";
 
 export function V3ToolFileBar({
@@ -27,7 +28,10 @@ export function V3ToolFileBar({
   uploadTestId?: string;
   sampleTestId?: string;
 }) {
+  const isMac = useIsMac();
   if (!loaded) return null;
+  const openHint = formatComboInline({ key: "o", mod: true }, isMac);
+  const removeHint = formatComboInline({ key: "backspace" }, isMac);
 
   return (
     <div
@@ -58,6 +62,7 @@ export function V3ToolFileBar({
           <Button
             onClick={onChooseFile}
             disabled={reading}
+            title={`${isDemoSample ? chooseLabel : replaceLabel} (${openHint})`}
             className={
               isDemoSample
                 ? "v2-btn v2-btn--primary v2-btn--sm"
@@ -88,6 +93,7 @@ export function V3ToolFileBar({
           <Button
             onClick={onClear}
             disabled={reading}
+            title={`Remove image (${removeHint})`}
             className="v2-btn v2-btn--ghost v2-btn--sm"
             aria-label="Remove image"
           >
@@ -119,6 +125,8 @@ export function V3StageEmptyDropzone({
   uploadTestId?: string;
   sampleTestId?: string;
 }) {
+  const isMac = useIsMac();
+  const openHint = formatComboInline({ key: "o", mod: true }, isMac);
   return (
     <div
       onClick={e => {
@@ -136,6 +144,7 @@ export function V3StageEmptyDropzone({
         <Button
           onClick={onChooseFile}
           disabled={reading}
+          title={`Choose image (${openHint})`}
           className="v2-btn v2-btn--primary v2-btn--sm"
           data-testid={uploadTestId}
         >

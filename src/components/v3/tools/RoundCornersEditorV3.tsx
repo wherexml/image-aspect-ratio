@@ -16,6 +16,14 @@ import {
 } from "@ui-sdk/react/slider";
 import { Check, Copy, Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  hasNonEmptyTextSelection,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import { useToolTracking } from "@/lib/tool-analytics";
 import { copyPngBlobSafe, useImageCopySupported } from "@/lib/v2-clipboard";
 import { V3StageEmptyDropzone, V3ToolFileBar } from "./V3ToolFileBar";
@@ -29,9 +37,16 @@ type ShapeMode = "rounded" | "circle";
 type CornerBgMode = "transparent" | "white" | "black";
 
 export function RoundCornersEditorV3() {
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const sampleLoadingRef = useRef(false);
   const autoDemoLoadingRef = useRef(false);
   const [isDemoSample, setIsDemoSample] = useState<boolean>(false);
+  const undoClearRef = useRef<{
+    file: File;
+    isDemoSample: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const tracking = useToolTracking("round_corners", "frame", null);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
@@ -43,6 +58,11 @@ export function RoundCornersEditorV3() {
     if (!isAutoDemo) {
       trackingRef.current.imageRead(`${img.width}x${img.height}`);
     }
+    if (undoClearRef.current) {
+      if (undoClearRef.current.timer !== null) clearTimeout(undoClearRef.current.timer);
+      undoClearRef.current = null;
+    }
+    dismissToast();
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -58,6 +78,10 @@ export function RoundCornersEditorV3() {
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
+      }
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
       }
     };
   }, []);
@@ -224,7 +248,7 @@ export function RoundCornersEditorV3() {
     trackingRef.current.imageExport("png");
   }
 
-  async function handleCopy() {
+  async function handleCopy(notifyToast = false) {
     if (!loaded || !imageCopySupported) return;
     const res = await copyPngBlobSafe(async () => {
       const b = await buildPngBlob();
@@ -233,6 +257,9 @@ export function RoundCornersEditorV3() {
     });
     if (res.ok && !unmountedRef.current) {
       trackingRef.current.copy("png");
+      if (notifyToast) {
+        showToast({ message: "Copied PNG to clipboard" });
+      }
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
       }
@@ -245,6 +272,179 @@ export function RoundCornersEditorV3() {
       }, 1800);
     }
   }
+
+  function restoreCleared() {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    dismissToast();
+    sampleLoadingRef.current = snap.isDemoSample;
+    autoDemoLoadingRef.current = true;
+    void readFile(snap.file);
+  }
+
+  const restoreClearedRef = useRef(restoreCleared);
+  restoreClearedRef.current = restoreCleared;
+
+  function handleClear() {
+    const currentFile = loaded?.file ?? null;
+    const wasDemo = isDemoSample;
+    setIsDemoSample(false);
+    clearImage();
+    if (currentFile) {
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+      }
+      const timer = setTimeout(() => {
+        undoClearRef.current = null;
+      }, 10_000);
+      undoClearRef.current = { file: currentFile, isDemoSample: wasDemo, timer };
+      showToast({
+        message: "Image removed",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedRef.current(),
+        durationMs: 8000,
+      });
+    }
+  }
+
+  const roundShortcuts: ToolShortcutDef[] = [
+    {
+      id: "open-image",
+      group: "file",
+      label: "Choose or replace image",
+      combo: { key: "o", mod: true },
+      aliases: [{ key: "k", mod: true, shift: true }],
+      extraCombos: [{ key: "k", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => !reading,
+      handler: () => {
+        fileInputRef.current?.click();
+      },
+    },
+    {
+      id: "remove-image",
+      group: "file",
+      label: "Remove image",
+      combo: { key: "backspace" },
+      aliases: [{ key: "backspace", mod: true }],
+      extraCombos: [
+        { key: "delete" },
+        { key: "backspace", mod: true },
+        { key: "delete", mod: true },
+      ],
+      when: () => Boolean(loaded && !reading),
+      handler: () => {
+        handleClear();
+      },
+    },
+    {
+      id: "undo-remove",
+      group: "file",
+      label: "Undo remove",
+      combo: { key: "z", mod: true },
+      when: () => Boolean(!loaded && undoClearRef.current),
+      handler: () => {
+        restoreCleared();
+      },
+    },
+    {
+      id: "radius-down",
+      group: "canvas",
+      label: "Decrease corner radius",
+      combo: { key: "[" },
+      extraCombos: [{ key: "[", shift: true }],
+      hiddenInHelp: true,
+      when: () => shapeMode === "rounded",
+      handler: event => {
+        const step = event.shiftKey ? 24 : 8;
+        setRadiusPx(curr => Math.max(0, Math.min(curr, dims.maxRadius) - step));
+      },
+    },
+    {
+      id: "radius-up",
+      group: "canvas",
+      label: "Increase corner radius",
+      combo: { key: "]" },
+      extraCombos: [{ key: "]", shift: true }],
+      hiddenInHelp: true,
+      when: () => shapeMode === "rounded",
+      handler: event => {
+        const step = event.shiftKey ? 24 : 8;
+        setRadiusPx(curr => Math.min(dims.maxRadius, curr + step));
+      },
+    },
+    {
+      id: "toggle-shape",
+      group: "canvas",
+      label: "Toggle Rounded / Circle",
+      combo: { key: "m" },
+      handler: () => {
+        setShapeMode(prev => {
+          const next = prev === "rounded" ? "circle" : "rounded";
+          showToast({
+            message: next === "circle" ? "Switched to 1:1 Circle Avatar" : "Switched to Rounded Corners",
+          });
+          return next;
+        });
+      },
+    },
+    {
+      id: "download-png",
+      group: "export",
+      label: "Download transparent PNG",
+      combo: { key: "s", mod: true },
+      aliases: [{ key: "e", mod: true, shift: true }],
+      extraCombos: [{ key: "e", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => Boolean(loaded && !reading),
+      handler: () => {
+        void handleDownload();
+        showToast({ message: "Downloading transparent PNG…" });
+      },
+    },
+    {
+      id: "copy-png",
+      group: "export",
+      label: "Copy as PNG",
+      combo: { key: "c", mod: true, shift: true },
+      aliases: [{ key: "c", mod: true }],
+      extraCombos: [{ key: "c", mod: true }],
+      when: () => Boolean(loaded && imageCopySupported && !reading),
+      handler: event => {
+        if (!event.shiftKey && hasNonEmptyTextSelection()) return false;
+        void handleCopy(true);
+        return true;
+      },
+    },
+  ];
+
+  const roundDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste image from clipboard",
+        combo: { key: "v", mod: true },
+      },
+      {
+        id: "radius-step",
+        group: "canvas",
+        label: "Adjust corner radius",
+        customTokens: ["[", "]"],
+        note: "±8 px · ±24 px with Shift",
+      },
+    ],
+    [],
+  );
+
+  useToolShortcuts({
+    scopeTitle: "Round Corners & Circle Crop",
+    shortcuts: roundShortcuts,
+    displayExtras: roundDisplayExtras,
+  });
 
   return (
     <section
@@ -283,10 +483,7 @@ export function RoundCornersEditorV3() {
         reading={reading}
         onChooseFile={() => fileInputRef.current?.click()}
         onTrySample={() => loadSample(false)}
-        onClear={() => {
-          setIsDemoSample(false);
-          clearImage();
-        }}
+        onClear={handleClear}
         uploadTestId="round-upload-btn"
         sampleTestId="round-try-sample"
       />
@@ -456,6 +653,7 @@ export function RoundCornersEditorV3() {
                   disabled={!loaded}
                   focusableWhenDisabled
                   onClick={() => void handleCopy()}
+                  title={`Copy as PNG (${formatComboInline({ key: "c", mod: true, shift: true }, isMac)})`}
                   className="v2-btn text-xs"
                 >
                   {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -466,6 +664,7 @@ export function RoundCornersEditorV3() {
                 disabled={!loaded}
                 focusableWhenDisabled
                 onClick={() => void handleDownload()}
+                title={`Download PNG (${formatComboInline({ key: "s", mod: true }, isMac)})`}
                 className="v2-btn v2-btn--primary flex-1 justify-center text-xs"
                 data-testid="round-download-btn"
               >

@@ -2734,3 +2734,141 @@ fieldset:disabled .ar-zoom { opacity:.4; }
   background:var(--ss-sidebar-bg);
   color:var(--ss-fg);
 }
+
+/* Keyboard Shortcuts Dialog & Undo Toast (Figma / Linear inspired neutral surfaces) */
+.v3-kbd {
+  display:inline-flex;
+  min-width:1.35rem;
+  height:1.35rem;
+  align-items:center;
+  justify-content:center;
+  border-radius:5px;
+  border:1px solid color-mix(in srgb, var(--color-foreground) 16%, transparent);
+  border-bottom-width:2px;
+  background:var(--color-muted);
+  padding:0 .35rem;
+  font-family:var(--font-mono);
+  font-size:.6875rem;
+  font-weight:600;
+  line-height:1;
+  color:var(--color-foreground);
+  white-space:nowrap;
+}
+.dark .v3-kbd {
+  border-color:color-mix(in srgb, var(--color-foreground) 22%, transparent);
+  background:color-mix(in srgb, var(--color-foreground) 9%, var(--color-card));
+}
+
+.v3-shortcut-backdrop {
+  position:fixed;
+  inset:0;
+  z-index:60;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:rgba(9,9,11,.46);
+  backdrop-filter:blur(3px);
+  padding:1rem;
+}
+.dark .v3-shortcut-backdrop {
+  background:rgba(0,0,0,.68);
+}
+
+.v3-shortcut-dialog {
+  display:flex;
+  max-height:min(88vh, 48rem);
+  width:min(100%, 48rem);
+  flex-direction:column;
+  overflow:hidden;
+  border-radius:16px;
+  border:1px solid color-mix(in srgb, var(--color-foreground) 14%, transparent);
+  background:var(--color-card);
+  color:var(--color-foreground);
+  box-shadow:0 24px 64px -16px rgba(0,0,0,.32);
+}
+.dark .v3-shortcut-dialog {
+  border-color:color-mix(in srgb, var(--color-foreground) 18%, transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 28px 72px -12px rgba(0,0,0,.72);
+}
+
+.v3-shortcut-dialog-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  border-bottom:1px solid color-mix(in srgb, var(--color-foreground) 10%, transparent);
+  padding:.95rem 1.25rem;
+}
+
+.v3-shortcut-dialog-body {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr);
+  gap:1rem 1.25rem;
+  overflow-y:auto;
+  padding:1.1rem 1.25rem;
+}
+@media (min-width: 640px) {
+  .v3-shortcut-dialog-body {
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    align-items:start;
+  }
+}
+
+.v3-shortcut-dialog-foot {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:.5rem 1rem;
+  border-top:1px solid color-mix(in srgb, var(--color-foreground) 10%, transparent);
+  background:color-mix(in srgb, var(--color-foreground) 3%, var(--color-card));
+  padding:.7rem 1.25rem;
+  font-size:.75rem;
+  color:var(--color-muted-foreground);
+}
+
+.v3-shortcut-toast {
+  display:inline-flex;
+  max-width:min(100%, 34rem);
+  align-items:center;
+  gap:.6rem;
+  border-radius:999px;
+  border:1px solid color-mix(in srgb, var(--color-background) 16%, transparent);
+  background:#18181b;
+  color:#fafafa;
+  padding:.45rem .55rem .45rem .9rem;
+  box-shadow:0 12px 32px -8px rgba(0,0,0,.42);
+}
+.dark .v3-shortcut-toast {
+  border-color:rgba(255,255,255,.16);
+  background:#27272a;
+  color:#fafafa;
+}
+
+.v3-shortcut-toast-btn {
+  display:inline-flex;
+  align-items:center;
+  gap:.35rem;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.22);
+  background:rgba(255,255,255,.12);
+  padding:.22rem .55rem;
+  font-size:.75rem;
+  font-weight:600;
+  color:#ffffff;
+  cursor:pointer;
+  transition:background-color 120ms ease;
+}
+.v3-shortcut-toast-btn:hover {
+  background:rgba(255,255,255,.22);
+}
+
+.v3-shortcut-toast-kbd {
+  border-radius:4px;
+  background:rgba(255,255,255,.16);
+  padding:.05rem .3rem;
+  font-family:var(--font-mono);
+  font-size:.6875rem;
+  font-weight:600;
+  color:#ffffff;
+}

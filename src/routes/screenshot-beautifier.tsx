@@ -151,14 +151,14 @@ function ScreenshotBeautifierV3Page() {
         shortcuts={{
           heading: "Studio Shortcuts",
           items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Open / replace" },
             { keys: ["⌘/Ctrl", "V"], action: "Paste capture" },
-            { keys: ["A"], action: "Curved arrow" },
-            { keys: ["T"], action: "Text callout" },
-            { keys: ["N"], action: "Step badge" },
-            { keys: ["B"], action: "Blur redact" },
-            { keys: ["M"], action: "Mosaic" },
-            { keys: ["C"], action: "Crop" },
-            { keys: ["[", "]"], action: "Scale markup" },
+            { keys: ["⌘/Ctrl", "⌫"], action: "Clear image" },
+            { keys: ["⌘/Ctrl", "\\"], action: "Toggle sidebar" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download" },
+            { keys: ["⇧⌘/Ctrl", "C"], action: "Copy PNG" },
+            { keys: ["A / T / B / C"], action: "Markup & crop" },
+            { keys: ["?"], action: "All shortcuts" },
           ],
         }}
         howTo={{

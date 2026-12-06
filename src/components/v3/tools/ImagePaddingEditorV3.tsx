@@ -17,6 +17,14 @@ import {
 } from "@ui-sdk/react/slider";
 import { Check, Copy, Download, FolderArchive, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShortcutToast, useToolShortcuts } from "@/components/v3/ShortcutShell";
+import {
+  formatComboInline,
+  hasNonEmptyTextSelection,
+  useIsMac,
+  type ShortcutDisplayItem,
+  type ToolShortcutDef,
+} from "@/lib/keyboard-shortcuts";
 import {
   createPaddingSceneEncoder,
   createSequentialThumbnailer,
@@ -62,9 +70,16 @@ const FILL_SWATCHES: readonly { id: FillKind; label: string; hex: string }[] = [
 ];
 
 export function ImagePaddingEditorV3() {
+  const isMac = useIsMac();
+  const { showToast, dismissToast } = useShortcutToast();
   const sampleLoadingRef = useRef(false);
   const autoDemoLoadingRef = useRef(false);
   const [isDemoSample, setIsDemoSample] = useState<boolean>(false);
+  const undoClearRef = useRef<{
+    files: File[];
+    isDemoSample: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const tracking = useToolTracking("add_padding", "frame", null);
   const trackingRef = useRef(tracking);
   trackingRef.current = tracking;
@@ -116,6 +131,11 @@ export function ImagePaddingEditorV3() {
     if (!isAutoDemo && !suppress) {
       trackingRef.current.imageRead(`${img.width}x${img.height}`);
     }
+    if (undoClearRef.current) {
+      if (undoClearRef.current.timer !== null) clearTimeout(undoClearRef.current.timer);
+      undoClearRef.current = null;
+    }
+    dismissToast();
   });
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
@@ -135,6 +155,10 @@ export function ImagePaddingEditorV3() {
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
+      }
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+        undoClearRef.current = null;
       }
       intakeGenRef.current++;
       intakingRef.current = false;
@@ -292,7 +316,7 @@ export function ImagePaddingEditorV3() {
     }
   }
 
-  async function handleCopy() {
+  async function handleCopy(notifyToast = false) {
     if (
       !loaded ||
       !imageCopySupported ||
@@ -314,6 +338,9 @@ export function ImagePaddingEditorV3() {
       });
       if (res.ok && !unmountedRef.current && loadedRef.current === snapLoaded) {
         trackingRef.current.copy("png");
+        if (notifyToast) {
+          showToast({ message: "Copied PNG to clipboard" });
+        }
         if (copyTimerRef.current !== null) {
           clearTimeout(copyTimerRef.current);
         }
@@ -574,6 +601,215 @@ export function ImagePaddingEditorV3() {
       ? `Encoding ${batchProgress.current} / ${batchProgress.total}…`
       : batchNotice;
 
+  function restoreCleared() {
+    const snap = undoClearRef.current;
+    if (!snap) return;
+    if (snap.timer !== null) clearTimeout(snap.timer);
+    undoClearRef.current = null;
+    dismissToast();
+    if (snap.files.length >= 2) {
+      void handleIncomingFiles(snap.files, "replace");
+    } else if (snap.files[0]) {
+      sampleLoadingRef.current = snap.isDemoSample;
+      if (snap.isDemoSample) {
+        void readFile(snap.files[0]);
+      } else {
+        readOwnFile(snap.files[0], true);
+      }
+    }
+  }
+
+  const restoreClearedRef = useRef(restoreCleared);
+  restoreClearedRef.current = restoreCleared;
+
+  function handleClearAll() {
+    const filesToStash =
+      queueRef.current.length >= 2
+        ? queueRef.current.map(i => i.file)
+        : loadedRef.current
+          ? [loadedRef.current.file]
+          : [];
+    const wasDemo = isDemoSample;
+    setIsDemoSample(false);
+    resetBatch();
+    activeSingleFileRef.current = null;
+    ownReadFileRef.current = null;
+    clearImage();
+    if (filesToStash.length > 0) {
+      if (undoClearRef.current?.timer !== null && undoClearRef.current?.timer !== undefined) {
+        clearTimeout(undoClearRef.current.timer);
+      }
+      const timer = setTimeout(() => {
+        undoClearRef.current = null;
+      }, 10_000);
+      undoClearRef.current = { files: filesToStash, isDemoSample: wasDemo, timer };
+      showToast({
+        message:
+          filesToStash.length >= 2
+            ? `Cleared ${filesToStash.length} batch photos`
+            : "Image removed",
+        actionLabel: "Undo",
+        shortcutHint: formatComboInline({ key: "z", mod: true }, isMac),
+        onAction: () => restoreClearedRef.current(),
+        durationMs: 8000,
+      });
+    }
+  }
+
+  function stepBatchQueue(delta: -1 | 1) {
+    const current = queueRef.current;
+    if (current.length < 2 || batchExporting) return;
+    const idx = current.findIndex(i => i.id === activeId);
+    const nextIdx = idx < 0 ? 0 : (idx + delta + current.length) % current.length;
+    const nextItem = current[nextIdx];
+    if (nextItem) selectQueueItem(nextItem);
+  }
+
+  const paddingShortcuts: ToolShortcutDef[] = [
+    {
+      id: "open-image",
+      group: "file",
+      label: "Choose or replace image(s)",
+      combo: { key: "o", mod: true },
+      aliases: [{ key: "k", mod: true, shift: true }],
+      extraCombos: [{ key: "k", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => !reading && !batchExporting,
+      handler: () => {
+        fileInputRef.current?.click();
+      },
+    },
+    {
+      id: "remove-current",
+      group: "file",
+      label: "Remove image / active batch item",
+      combo: { key: "backspace" },
+      extraCombos: [{ key: "delete" }],
+      when: () => Boolean(loaded && !reading),
+      handler: () => {
+        if (queueRef.current.length >= 2 && activeId) {
+          const item = queueRef.current.find(i => i.id === activeId);
+          removeQueueItem(activeId);
+          if (item) showToast({ message: `Removed ${item.file.name}` });
+        } else {
+          handleClearAll();
+        }
+      },
+    },
+    {
+      id: "clear-all",
+      group: "file",
+      label: "Clear image or entire batch",
+      note: "Undoable",
+      combo: { key: "backspace", mod: true },
+      extraCombos: [{ key: "delete", mod: true }],
+      when: () => Boolean(loaded && !reading),
+      handler: () => {
+        handleClearAll();
+      },
+    },
+    {
+      id: "undo-remove",
+      group: "file",
+      label: "Undo remove",
+      combo: { key: "z", mod: true },
+      when: () => Boolean(!loaded && undoClearRef.current),
+      handler: () => {
+        restoreCleared();
+      },
+    },
+    {
+      id: "batch-prev",
+      group: "canvas",
+      label: "Previous batch photo",
+      combo: { key: "[" },
+      extraCombos: [{ key: "arrowleft" }],
+      hiddenInHelp: true,
+      when: () => queueRef.current.length >= 2 && !batchExporting,
+      handler: () => {
+        stepBatchQueue(-1);
+      },
+    },
+    {
+      id: "batch-next",
+      group: "canvas",
+      label: "Next batch photo",
+      combo: { key: "]" },
+      extraCombos: [{ key: "arrowright" }],
+      hiddenInHelp: true,
+      when: () => queueRef.current.length >= 2 && !batchExporting,
+      handler: () => {
+        stepBatchQueue(1);
+      },
+    },
+    {
+      id: "download-image",
+      group: "export",
+      label: "Download padded image",
+      combo: { key: "s", mod: true },
+      aliases: [{ key: "e", mod: true, shift: true }],
+      extraCombos: [{ key: "e", mod: true, shift: true }],
+      allowInInput: true,
+      when: () => Boolean(loaded && !reading && !batchExporting),
+      handler: () => {
+        void handleDownload();
+        showToast({ message: `Downloading ${format === "jpeg" ? "JPG" : "PNG"}…` });
+      },
+    },
+    {
+      id: "download-batch-zip",
+      group: "export",
+      label: "Download batch ZIP",
+      note: "2+ photos, locked ratio",
+      combo: { key: "s", mod: true, shift: true },
+      allowInInput: true,
+      when: () => Boolean(loaded && !reading && !batchExporting && showBatch && canvasTarget !== "expand"),
+      handler: () => {
+        void handleDownloadBatchZip();
+        showToast({ message: `Packing ${queue.length} photos into ZIP…` });
+      },
+    },
+    {
+      id: "copy-png",
+      group: "export",
+      label: "Copy as PNG",
+      combo: { key: "c", mod: true, shift: true },
+      aliases: [{ key: "c", mod: true }],
+      extraCombos: [{ key: "c", mod: true }],
+      when: () => Boolean(loaded && imageCopySupported && !reading && !batchExporting),
+      handler: event => {
+        if (!event.shiftKey && hasNonEmptyTextSelection()) return false;
+        void handleCopy(true);
+        return true;
+      },
+    },
+  ];
+
+  const paddingDisplayExtras = useMemo<ShortcutDisplayItem[]>(
+    () => [
+      {
+        id: "paste-image",
+        group: "file",
+        label: "Paste image from clipboard",
+        combo: { key: "v", mod: true },
+      },
+      {
+        id: "batch-nav",
+        group: "canvas",
+        label: "Previous / next batch photo",
+        customTokens: ["[", "]"],
+        note: "or ← / →",
+      },
+    ],
+    [],
+  );
+
+  useToolShortcuts({
+    scopeTitle: "Add Padding & White Border",
+    shortcuts: paddingShortcuts,
+    displayExtras: paddingDisplayExtras,
+  });
+
   return (
     <section
       aria-label="Add Padding and White Border to Image"
@@ -606,13 +842,7 @@ export function ImagePaddingEditorV3() {
         reading={reading}
         onChooseFile={() => fileInputRef.current?.click()}
         onTrySample={() => loadSample(false)}
-        onClear={() => {
-          setIsDemoSample(false);
-          resetBatch();
-          activeSingleFileRef.current = null;
-          ownReadFileRef.current = null;
-          clearImage();
-        }}
+        onClear={handleClearAll}
         uploadTestId="padding-upload-btn"
         sampleTestId="padding-try-sample"
       />
@@ -949,6 +1179,7 @@ export function ImagePaddingEditorV3() {
                   disabled={!loaded || reading || batchExporting}
                   focusableWhenDisabled
                   onClick={() => void handleCopy()}
+                  title={`Copy as PNG (${formatComboInline({ key: "c", mod: true, shift: true }, isMac)})`}
                   className="v2-btn text-xs"
                 >
                   {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -959,6 +1190,7 @@ export function ImagePaddingEditorV3() {
                 disabled={!loaded || reading || batchExporting}
                 focusableWhenDisabled
                 onClick={() => void handleDownload()}
+                title={`Download (${formatComboInline({ key: "s", mod: true }, isMac)})`}
                 className="v2-btn v2-btn--primary flex-1 justify-center text-xs"
                 data-testid="padding-download-btn"
               >

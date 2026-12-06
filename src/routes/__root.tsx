@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { CHROME_EXTENSION_URL, CONTENT_UPDATED, MAINTAINER, REPOSITORY_URL } from "@/lib/seo";
 import { usePageEngagement } from "@/lib/tool-analytics";
+import { ShortcutShellProvider } from "@/components/v3/ShortcutShell";
 
 import { analyticsScript, geoAnalyticsScript } from "../lib/analytics";
 
@@ -119,7 +120,7 @@ function RootComponent() {
   const { pathname } = useLocation();
   usePageEngagement(pathname);
   return (
-    <>
+    <ShortcutShellProvider routeKey={pathname}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <footer className="site-footer mt-16 bg-muted text-sm text-muted-foreground">
@@ -169,6 +170,6 @@ function RootComponent() {
           </div>
         </div>
       </footer>
-    </>
+    </ShortcutShellProvider>
   );
 }

@@ -147,6 +147,18 @@ function FitPhotoToInstagramPage() {
           caption:
             "Verified against Instagram Help Center feed guidelines (supported aspect ratios 1.91:1 to 3:4, recommended width 320–1080 px; verified 2026-11).",
         }}
+        shortcuts={{
+          heading: "Editor Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Choose / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste image" },
+            { keys: ["⌫ / Del"], action: "Remove (undoable)" },
+            { keys: ["F"], action: "Toggle Fit / Fill" },
+            { keys: ["+", "-", "0"], action: "Zoom / reset" },
+            { keys: ["⌘/Ctrl", "S"], action: "Download" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Fit Any Photo to Instagram Online",
           steps: STEPS,

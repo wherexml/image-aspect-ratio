@@ -143,6 +143,20 @@ function OgImageSafeZonePage() {
           caption:
             "Keep headlines and brand marks inside the center 630 × 630 px square and export under ~280 KB so X, LinkedIn, Discord, Slack, and mobile WhatsApp all unfurl cleanly (verified 2026-11).",
         }}
+        shortcuts={{
+          heading: "Previewer Shortcuts",
+          items: [
+            { keys: ["⌘/Ctrl", "O"], action: "Choose / replace" },
+            { keys: ["⌘/Ctrl", "V"], action: "Paste image" },
+            { keys: ["⌫ / Del"], action: "Remove (undoable)" },
+            { keys: ["F"], action: "Toggle Fill / Fit" },
+            { keys: ["G"], action: "Crop guides" },
+            { keys: ["0"], action: "Reset focal point" },
+            { keys: ["⌘/Ctrl", "S"], action: "Export JPG" },
+            { keys: ["⇧⌘/Ctrl", "S"], action: "Export PNG" },
+            { keys: ["?"], action: "All shortcuts" },
+          ],
+        }}
         howTo={{
           heading: "How to Verify Your 1200×630 og:image Across Every Platform",
           steps: STEPS,

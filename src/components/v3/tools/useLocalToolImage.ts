@@ -14,6 +14,7 @@ export type LocalToolImage = {
   height: number;
   byteSize: number;
   mimeType: string;
+  file: File;
 };
 
 export function useLocalToolImage(
@@ -73,6 +74,7 @@ export function useLocalToolImage(
         height: img.naturalHeight,
         byteSize: file.size,
         mimeType: file.type || "image/png",
+        file,
       };
       setLoaded(prev => {
         if (prev) {
