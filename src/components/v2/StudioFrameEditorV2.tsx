@@ -134,6 +134,8 @@ export const V2_RATIO_PRESETS: readonly RatioOption[] = [
   { id: "4:3", label: "4:3", scenario: "Slides / iPad", w: 4, h: 3, defaultWidth: 1600, widthChips: [1024, 1600, 2048, 2800], suffix: "4x3" },
   { id: "3:2", label: "3:2", scenario: "Photo / 3:2", w: 3, h: 2, defaultWidth: 1800, widthChips: [1200, 1800, 2400, 3000], suffix: "3x2" },
   { id: "21:9", label: "21:9", scenario: "Cinema / Wide", w: 21, h: 9, defaultWidth: 2520, widthChips: [1680, 2520, 3360, 3780], suffix: "21x9" },
+  // iPhone wallpaper: 1179 × 2556 px reduces to 131:284; chips are multiples of 131 px wide.
+  { id: "wallpaper", label: "Wallpaper", scenario: "1179 × 2556", w: 131, h: 284, defaultWidth: 1179, widthChips: [786, 1179, 1441, 1834], suffix: "1179x2556" },
   { id: "custom", label: "Custom", scenario: "Any W : H", w: 16, h: 10, defaultWidth: 1920, widthChips: [], suffix: "custom" },
 ];
 
@@ -393,7 +395,8 @@ export function StudioFrameEditorV2({
         suffix: `${rw}x${rh}`,
       };
     }
-    const found = V2_RATIO_PRESETS.find(r => r.id === ratioId) ?? V2_RATIO_PRESETS[3]!;
+    const found =
+      V2_RATIO_PRESETS.find(r => r.id === ratioId) ?? V2_RATIO_PRESETS.find(r => r.id === "9:16")!;
     return {
       id: found.id,
       w: BigInt(found.w),

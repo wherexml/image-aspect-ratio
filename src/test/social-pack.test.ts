@@ -95,10 +95,10 @@ describe("V2 ratio width chips", () => {
         checked++;
       }
     }
-    expect(checked).toBe(32);
+    expect(checked).toBe(36);
   });
 
-  it("keeps the nine presets with their scenario labels in order", () => {
+  it("keeps the ten presets with their scenario labels in order", () => {
     expect(V2_RATIO_PRESETS.map(r => `${r.label} ${r.scenario}`)).toEqual([
       "1:1 IG Square",
       "4:5 IG Portrait",
@@ -108,6 +108,7 @@ describe("V2 ratio width chips", () => {
       "4:3 Slides / iPad",
       "3:2 Photo / 3:2",
       "21:9 Cinema / Wide",
+      "Wallpaper 1179 × 2556",
       "Custom Any W : H",
     ]);
   });
