@@ -1,5 +1,13 @@
 # Cloudflare deployment
 
+## Wallpaper ratio preset release — 2026-12-09
+
+- **Released version**: `a7eae069-2e86-48e3-bf9e-181db663a20a` (100% traffic).
+- **Source commit**: `87eb11a` (`main`, clean working tree, pushed to `origin/main`).
+- **Prior active & safe rollback version**: `1a0ce84a-a36a-40e5-bdee-4c62d486f508`.
+- **Scope**: `/change-image-aspect-ratio` adds a `Wallpaper` preset (1179 × 2556 px, exact ratio 131:284; width chips 786 / 1179 / 1441 / 1834 px) immediately before `Custom`. No change to `/`, `/calculator`, titles, H1s or the sitemap (SEO freeze respected).
+- **Live verification**: `npx tsc --noEmit` and `npm test` (24 files, 341/341) passed before deploy; `scripts/verify-http.py` passed 36/36; Ego Lite on the live page (`?analytics_test=1`) selected Wallpaper and confirmed `Export canvas 1179 × 2556 px`.
+
 ## GEOInflow collector cutover release — 2026-12-08
 
 - **Released version**: `1a0ce84a-a36a-40e5-bdee-4c62d486f508` (100% traffic at `2026-12-08T16:16:16Z` / `2026-12-09 00:16 BJT`).
