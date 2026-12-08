@@ -2,7 +2,7 @@
 type GeoEnv = { GEO_RELAY_KEY?: string; GEO_SOURCE_TOKEN?: string };
 type GeoContext = { waitUntil?: (promise: Promise<unknown>) => void };
 const origin = "https://imageaspectratio.com";
-const relay = "https://llm.tothemars.top/_geoinflow";
+const relay = "https://geo.tothemars.top/_geoinflow";
 const website = "0e360655-0b8c-4334-98dd-99634b96d0c0";
 const source = "669a374d-1513-450f-b104-1e95b96745cc";
 const ALLOWED_EVENTS = new Set([
