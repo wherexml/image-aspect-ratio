@@ -1,5 +1,16 @@
 # Cloudflare deployment
 
+## GEOInflow collector cutover release — 2026-12-08
+
+- **Released version**: `1a0ce84a-a36a-40e5-bdee-4c62d486f508` (100% traffic at `2026-12-08T16:16:16Z` / `2026-12-09 00:16 BJT`).
+- **Source commit**: `3aca214` (`main`, clean working tree, local commit pending push to `origin/main`).
+- **Prior active & safe rollback version**: `d021bd75-60ef-4d3c-ae0d-0cc23340ca62`.
+- **Scope**:
+  - Switched browser GEOInflow script (`src/lib/analytics.ts`) from same-origin `/_geo/script.js` to the zero-Worker collector `https://geo.tothemars.top/script.js` (`data-host-url="https://geo.tothemars.top"`), with client-side `window.__arcGeoBeforeSend` preserving only allowlisted `utm_source` / `utm_medium` / `utm_campaign` query parameters and stripping referrer query strings.
+  - Updated server-side `relay` (`src/lib/geo-collection.ts`) from `https://llm.tothemars.top/_geoinflow` to `https://geo.tothemars.top/_geoinflow` while retaining the `/_geo/*` fallback route for cached HTML during transition.
+  - Preserved the 30-day SEO freeze (through `2026-12-24`): zero changes to `/`, `/calculator`, `<title>`, `<h1>`, visible UI, or the 28-page `sitemap.xml`.
+- **Live verification**: `npx tsc --noEmit` (0 errors) and `npm test` (24 files, 341/341 tests) passed before deploy; `scripts/verify-http.py` (forced IPv4 to avoid local IPv6 TLS handshake timeout) passed `36/36`; live HTML on `/` confirmed `window.__arcGeoBeforeSend`, `data-host-url="https://geo.tothemars.top"`, and `https://geo.tothemars.top/script.js`; `GET /_geo/script.js` (`200`, 5,949 bytes), `GET /yub8zwt6y237ca1wybrfked1jnptbhv5.txt` (`200`, 33 bytes), `GET /llms.txt` (`200`, 7,436 bytes), and `GET /` `Cache-Control: public, max-age=0, must-revalidate` all passed.
+
 ## Unified Figma-style keyboard shortcuts release — 2026-12-06
 
 - **Released version**: `d021bd75-60ef-4d3c-ae0d-0cc23340ca62` (100% traffic at `2026-12-06T10:29:56Z` / `18:29 BJT`).
