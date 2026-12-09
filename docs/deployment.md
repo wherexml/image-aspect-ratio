@@ -1,5 +1,13 @@
 # Cloudflare deployment
 
+## Video aspect ratio internal linking release — 2026-12-09
+
+- **Released version**: `1d895741-4fd6-4f23-883a-1b897f10f874` (100% traffic at `2026-12-09T08:18Z` / `16:18 BJT`).
+- **Source commit**: `0734800` (`main`, clean working tree, pushed to `origin/main`).
+- **Prior active & safe rollback version**: `a7eae069-2e86-48e3-bf9e-181db663a20a`.
+- **Scope**: Added contextual `/video-aspect-ratio` links inside `SocialPlatformRelatedNav` (all 5 social platform pages: `/tiktok-aspect-ratio`, `/youtube-shorts-aspect-ratio`, `/instagram-reel-aspect-ratio`, `/youtube-aspect-ratio`, `/instagram-story-aspect-ratio`) and the `YouTube` group of `SocialMediaHubV2` (`/social-media`) in `src/components/v2/SocialRatioV2.tsx`. Zero changes to frozen `/` or `/calculator` URL, `<title>`, `<h1>`, above-the-fold, or the 28-page `sitemap.xml` (SEO freeze respected).
+- **Live verification**: `npx tsc --noEmit` (0 errors) and `npm test` (24 files, 341/341) passed before deploy; `scripts/verify-http.py https://imageaspectratio.com https://imageaspectratio.com indexable` passed all checks; live `/tiktok-aspect-ratio` and `/social-media` confirmed `/video-aspect-ratio` links.
+
 ## Wallpaper ratio preset release — 2026-12-09
 
 - **Released version**: `a7eae069-2e86-48e3-bf9e-181db663a20a` (100% traffic).
