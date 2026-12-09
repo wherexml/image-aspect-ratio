@@ -540,6 +540,9 @@ export function SocialPlatformRelatedNav({
       ))}
       {rootLinks && (
         <>
+          <Link to="/video-aspect-ratio" className="font-medium underline-offset-4 hover:underline">
+            Video aspect ratio (16:9 vs 9:16)
+          </Link>
           <Link to="/safe-zone-checker" className="font-medium underline-offset-4 hover:underline">
             9:16 safe zone checker
           </Link>
@@ -584,7 +587,9 @@ const HUB_GROUPS = [
       { to: "/v2/youtube-aspect-ratio", rootTo: "/youtube-aspect-ratio", label: "Video", ratio: "16:9", example: "1920 × 1080 px" },
       { to: "/v2/youtube-shorts-aspect-ratio", rootTo: "/youtube-shorts-aspect-ratio", label: "Shorts", ratio: "9:16", example: "1080 × 1920 px" },
     ],
-    rootExtra: [],
+    rootExtra: [
+      { rootTo: "/video-aspect-ratio", label: "Video Simulator", ratio: "16:9 / 9:16", example: "Fit vs Fill crop math" },
+    ],
   },
   {
     name: "TikTok & Cards",
